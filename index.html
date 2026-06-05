@@ -1,0 +1,2325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RentLedger — Property Management</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Mono:wght@400;500&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+<!-- Firebase SDKs -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import { getFirestore, collection, doc, setDoc, getDoc, getDocs, addDoc, updateDoc, deleteDoc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+  import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-storage.js";
+
+  // ═══════════════════════════════════════════════════════
+  // 🔥 FIREBASE CONFIG — Replace with YOUR project config
+  // ═══════════════════════════════════════════════════════
+  const firebaseConfig = {
+    apiKey: "AIzaSyDihoydltjEbTXmjU9A6S32VZnAYbhD-ZE",
+    authDomain: "rentledger-354da.firebaseapp.com",
+    projectId: "rentledger-354da",
+    storageBucket: "rentledger-354da.firebasestorage.app",
+    messagingSenderId: "305367064106",
+    appId: "1:305367064106:web:633ae15cf20b2158e26d53",
+    measurementId: "G-4Z6ES7KCT8"
+  };
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const storage = getStorage(app);
+
+  // Expose globally
+  window._db = db;
+  window._storage = storage;
+  window._firebase = { collection, doc, setDoc, getDoc, getDocs, addDoc, updateDoc, deleteDoc, query, orderBy, onSnapshot, serverTimestamp, ref, uploadBytes, getDownloadURL };
+
+  // Signal ready
+  window.dispatchEvent(new Event('firebase-ready'));
+</script>
+
+<style>
+:root {
+  --ink: #1a1209;
+  --paper: #faf6ee;
+  --cream: #f2ead8;
+  --tan: #e8d9b8;
+  --amber: #c8841a;
+  --amber-light: #e8a83a;
+  --rust: #b04a1a;
+  --sage: #4a7a5a;
+  --sage-light: #6aa87a;
+  --slate: #4a5568;
+  --red: #c0392b;
+  --blue: #2563ae;
+  --gold: #d4a82a;
+  --shadow: rgba(26,18,9,0.12);
+  --border: rgba(26,18,9,0.15);
+  --font-display: 'Playfair Display', serif;
+  --font-body: 'Outfit', sans-serif;
+  --font-mono: 'DM Mono', monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: var(--font-body);
+  background: var(--paper);
+  color: var(--ink);
+  min-height: 100vh;
+  background-image:
+    radial-gradient(circle at 20% 80%, rgba(200,132,26,0.06) 0%, transparent 50%),
+    radial-gradient(circle at 80% 20%, rgba(74,122,90,0.05) 0%, transparent 50%);
+}
+
+/* ── LOCK SCREEN ── */
+#lock-screen {
+  position: fixed; inset: 0; z-index: 9999;
+  background: var(--ink);
+  display: flex; align-items: center; justify-content: center;
+  flex-direction: column; gap: 2rem;
+  background-image:
+    repeating-linear-gradient(0deg, transparent, transparent 49px, rgba(255,255,255,0.03) 49px, rgba(255,255,255,0.03) 50px),
+    repeating-linear-gradient(90deg, transparent, transparent 49px, rgba(255,255,255,0.03) 49px, rgba(255,255,255,0.03) 50px);
+}
+#lock-screen .lock-logo {
+  font-family: var(--font-display);
+  font-size: 3.5rem;
+  color: #fff;
+  letter-spacing: -1px;
+}
+#lock-screen .lock-logo span { color: var(--amber-light); }
+#lock-screen p { color: rgba(255,255,255,0.5); font-size: 0.9rem; letter-spacing: 0.1em; text-transform: uppercase; }
+#lock-screen .lock-input-wrap {
+  display: flex; gap: 0; border-radius: 8px; overflow: hidden;
+  border: 1px solid rgba(255,255,255,0.15);
+}
+#lock-screen input {
+  background: rgba(255,255,255,0.08); border: none;
+  color: #fff; padding: 1rem 1.5rem; font-family: var(--font-mono);
+  font-size: 1.1rem; letter-spacing: 0.3em; outline: none; width: 220px;
+}
+#lock-screen button {
+  background: var(--amber); border: none; color: #fff;
+  padding: 1rem 1.5rem; cursor: pointer; font-family: var(--font-body);
+  font-weight: 600; transition: background 0.2s;
+}
+#lock-screen button:hover { background: var(--amber-light); }
+#lock-screen .lock-err { color: var(--rust); font-size: 0.85rem; min-height: 1.2em; }
+
+/* ── HEADER ── */
+header {
+  background: var(--ink);
+  padding: 1rem 2rem;
+  display: flex; align-items: center; justify-content: space-between;
+  position: sticky; top: 0; z-index: 100;
+  border-bottom: 3px solid var(--amber);
+}
+.logo {
+  font-family: var(--font-display);
+  font-size: 1.8rem; color: #fff; letter-spacing: -0.5px;
+}
+.logo span { color: var(--amber-light); }
+nav { display: flex; gap: 0.25rem; flex-wrap: wrap; }
+nav button {
+  background: transparent; border: 1px solid transparent;
+  color: rgba(255,255,255,0.6); padding: 0.5rem 1rem;
+  border-radius: 6px; cursor: pointer; font-family: var(--font-body);
+  font-size: 0.85rem; font-weight: 500; transition: all 0.2s;
+  white-space: nowrap;
+}
+nav button:hover { color: #fff; border-color: rgba(255,255,255,0.2); }
+nav button.active { background: var(--amber); color: #fff; border-color: var(--amber); }
+
+/* ── MAIN LAYOUT ── */
+main { max-width: 1400px; margin: 0 auto; padding: 2rem; }
+.page { display: none; }
+.page.active { display: block; animation: fadeUp 0.3s ease; }
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ── SECTION HEADER ── */
+.section-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 2rem; padding-bottom: 1rem;
+  border-bottom: 2px solid var(--tan);
+}
+.section-header h1 {
+  font-family: var(--font-display);
+  font-size: 2.2rem; color: var(--ink);
+}
+.section-header h1 small {
+  font-family: var(--font-body);
+  font-size: 0.9rem; font-weight: 400;
+  color: var(--slate); display: block; margin-top: 2px;
+}
+
+/* ── BUTTONS ── */
+.btn {
+  padding: 0.6rem 1.3rem; border-radius: 7px; border: none;
+  cursor: pointer; font-family: var(--font-body); font-weight: 600;
+  font-size: 0.875rem; transition: all 0.2s; display: inline-flex;
+  align-items: center; gap: 0.4rem;
+}
+.btn-primary { background: var(--amber); color: #fff; }
+.btn-primary:hover { background: var(--amber-light); transform: translateY(-1px); }
+.btn-secondary { background: var(--cream); color: var(--ink); border: 1px solid var(--tan); }
+.btn-secondary:hover { background: var(--tan); }
+.btn-danger { background: var(--rust); color: #fff; }
+.btn-danger:hover { background: #cc3300; }
+.btn-sage { background: var(--sage); color: #fff; }
+.btn-sage:hover { background: var(--sage-light); }
+.btn-sm { padding: 0.35rem 0.8rem; font-size: 0.78rem; }
+
+/* ── CARDS ── */
+.card {
+  background: #fff; border-radius: 12px;
+  border: 1px solid var(--tan);
+  box-shadow: 0 2px 12px var(--shadow);
+  overflow: hidden;
+}
+.card-header {
+  background: var(--cream); padding: 1rem 1.5rem;
+  border-bottom: 1px solid var(--tan);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.card-header h3 {
+  font-family: var(--font-display); font-size: 1.2rem; color: var(--ink);
+}
+.card-body { padding: 1.5rem; }
+
+/* ── ROOMS GRID ── */
+.rooms-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 1.5rem;
+}
+.room-card {
+  background: #fff; border-radius: 14px;
+  border: 1px solid var(--tan);
+  box-shadow: 0 2px 16px var(--shadow);
+  overflow: hidden; cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+.room-card:hover { transform: translateY(-3px); box-shadow: 0 8px 28px rgba(26,18,9,0.15); }
+.room-card-header {
+  padding: 1.25rem 1.5rem 1rem;
+  background: linear-gradient(135deg, var(--ink) 0%, #2d2010 100%);
+  position: relative; overflow: hidden;
+}
+.room-card-header::after {
+  content: '';
+  position: absolute; top: -20px; right: -20px;
+  width: 80px; height: 80px; border-radius: 50%;
+  background: rgba(200,132,26,0.2);
+}
+.room-number {
+  font-family: var(--font-mono); color: var(--amber-light);
+  font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.1em;
+}
+.room-name {
+  font-family: var(--font-display); color: #fff;
+  font-size: 1.5rem; margin-top: 2px;
+}
+.room-status {
+  display: inline-block; margin-top: 6px;
+  padding: 2px 10px; border-radius: 20px; font-size: 0.72rem;
+  font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;
+}
+.status-occupied { background: rgba(74,122,90,0.3); color: #8fd4a4; }
+.status-vacant { background: rgba(200,132,26,0.3); color: var(--amber-light); }
+.status-maintenance { background: rgba(176,74,26,0.3); color: #f4a070; }
+
+.room-card-body { padding: 1.25rem 1.5rem; }
+.room-metrics { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem; margin-bottom: 1rem; }
+.metric {
+  background: var(--cream); border-radius: 8px; padding: 0.6rem 0.75rem;
+  border: 1px solid var(--tan);
+}
+.metric-label { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--slate); font-weight: 600; }
+.metric-value { font-family: var(--font-mono); font-size: 1rem; color: var(--ink); font-weight: 500; margin-top: 2px; }
+.metric-unit { font-size: 0.65rem; color: var(--slate); }
+.tenant-info { display: flex; align-items: center; gap: 0.75rem; }
+.tenant-avatar {
+  width: 36px; height: 36px; border-radius: 50%;
+  background: var(--amber); color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-display); font-size: 1rem; font-weight: 700;
+  flex-shrink: 0;
+}
+.tenant-name { font-weight: 600; font-size: 0.9rem; }
+.tenant-meta { font-size: 0.75rem; color: var(--slate); }
+.room-card-footer {
+  padding: 0.75rem 1.5rem;
+  border-top: 1px solid var(--tan); background: var(--cream);
+  display: flex; justify-content: space-between; align-items: center;
+}
+.balance-badge {
+  font-family: var(--font-mono); font-size: 0.85rem; font-weight: 500;
+}
+.balance-due { color: var(--rust); }
+.balance-paid { color: var(--sage); }
+
+/* ── MODAL ── */
+.modal-overlay {
+  position: fixed; inset: 0; background: rgba(26,18,9,0.65);
+  backdrop-filter: blur(4px); z-index: 500;
+  display: none; align-items: center; justify-content: center; padding: 1rem;
+}
+.modal-overlay.open { display: flex; }
+.modal {
+  background: #fff; border-radius: 16px; width: 100%; max-width: 720px;
+  max-height: 90vh; overflow-y: auto;
+  box-shadow: 0 24px 80px rgba(26,18,9,0.3);
+  animation: modalIn 0.25s ease;
+}
+.modal-wide { max-width: 960px; }
+@keyframes modalIn {
+  from { opacity: 0; transform: scale(0.95) translateY(20px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.modal-header {
+  padding: 1.5rem 1.75rem 1.25rem;
+  border-bottom: 1px solid var(--tan);
+  display: flex; align-items: center; justify-content: space-between;
+  position: sticky; top: 0; background: #fff; z-index: 10;
+}
+.modal-header h2 { font-family: var(--font-display); font-size: 1.6rem; }
+.modal-close {
+  background: var(--cream); border: 1px solid var(--tan);
+  width: 36px; height: 36px; border-radius: 50%; cursor: pointer;
+  font-size: 1.1rem; display: flex; align-items: center; justify-content: center;
+  transition: background 0.2s; color: var(--ink);
+}
+.modal-close:hover { background: var(--tan); }
+.modal-body { padding: 1.75rem; }
+.modal-footer {
+  padding: 1.25rem 1.75rem;
+  border-top: 1px solid var(--tan); background: var(--cream);
+  display: flex; justify-content: flex-end; gap: 0.75rem;
+}
+
+/* ── FORMS ── */
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+.form-grid.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+.form-grid.cols-1 { grid-template-columns: 1fr; }
+.form-group { display: flex; flex-direction: column; gap: 0.4rem; }
+.form-group.span-2 { grid-column: span 2; }
+.form-group.span-3 { grid-column: span 3; }
+label {
+  font-size: 0.8rem; font-weight: 600; color: var(--slate);
+  text-transform: uppercase; letter-spacing: 0.06em;
+}
+input, select, textarea {
+  padding: 0.65rem 0.9rem; border: 1.5px solid var(--tan);
+  border-radius: 8px; font-family: var(--font-body); font-size: 0.9rem;
+  background: #fff; color: var(--ink); outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+input:focus, select:focus, textarea:focus {
+  border-color: var(--amber); box-shadow: 0 0 0 3px rgba(200,132,26,0.12);
+}
+textarea { resize: vertical; min-height: 80px; }
+.input-unit {
+  display: flex; align-items: center;
+}
+.input-unit input { border-radius: 8px 0 0 8px; flex: 1; }
+.unit-label {
+  background: var(--cream); border: 1.5px solid var(--tan); border-left: none;
+  padding: 0.65rem 0.75rem; border-radius: 0 8px 8px 0;
+  font-family: var(--font-mono); font-size: 0.8rem; color: var(--slate); white-space: nowrap;
+}
+.form-section {
+  background: var(--cream); border-radius: 10px; padding: 1.25rem;
+  border: 1px solid var(--tan); margin-bottom: 1.25rem;
+}
+.form-section-title {
+  font-family: var(--font-display); font-size: 1rem; color: var(--ink);
+  margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;
+}
+.form-section-title span { font-size: 1.2rem; }
+
+/* ── TABS ── */
+.tabs {
+  display: flex; gap: 0; border-bottom: 2px solid var(--tan); margin-bottom: 1.5rem;
+  flex-wrap: wrap;
+}
+.tab-btn {
+  background: none; border: none; padding: 0.75rem 1.25rem;
+  font-family: var(--font-body); font-size: 0.875rem; font-weight: 500;
+  color: var(--slate); cursor: pointer; border-bottom: 2px solid transparent;
+  margin-bottom: -2px; transition: all 0.2s; white-space: nowrap;
+}
+.tab-btn:hover { color: var(--ink); }
+.tab-btn.active { color: var(--amber); border-bottom-color: var(--amber); font-weight: 600; }
+.tab-content { display: none; }
+.tab-content.active { display: block; }
+
+/* ── TABLE ── */
+.table-wrap { overflow-x: auto; border-radius: 10px; border: 1px solid var(--tan); }
+table { width: 100%; border-collapse: collapse; }
+thead th {
+  background: var(--cream); padding: 0.75rem 1rem;
+  text-align: left; font-size: 0.75rem; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.07em; color: var(--slate);
+  border-bottom: 1px solid var(--tan);
+}
+tbody td { padding: 0.8rem 1rem; font-size: 0.875rem; border-bottom: 1px solid rgba(26,18,9,0.06); }
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover { background: var(--cream); }
+.td-mono { font-family: var(--font-mono); font-size: 0.82rem; }
+
+/* ── STATS ── */
+.stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+.stat-card {
+  background: #fff; border-radius: 12px; padding: 1.25rem;
+  border: 1px solid var(--tan); box-shadow: 0 2px 8px var(--shadow);
+}
+.stat-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--slate); font-weight: 600; }
+.stat-value { font-family: var(--font-display); font-size: 2rem; color: var(--ink); margin: 0.25rem 0; }
+.stat-sub { font-size: 0.78rem; color: var(--slate); }
+.stat-icon { font-size: 1.5rem; margin-bottom: 0.25rem; }
+
+/* ── BADGE ── */
+.badge {
+  display: inline-block; padding: 2px 8px; border-radius: 20px;
+  font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+}
+.badge-green { background: #d1fae5; color: #065f46; }
+.badge-red { background: #fee2e2; color: #991b1b; }
+.badge-amber { background: #fef3c7; color: #92400e; }
+.badge-blue { background: #dbeafe; color: #1e40af; }
+.badge-gray { background: #f3f4f6; color: #374151; }
+
+/* ── HISTORY TIMELINE ── */
+.timeline { position: relative; padding-left: 2rem; }
+.timeline::before {
+  content: ''; position: absolute; left: 8px; top: 0; bottom: 0;
+  width: 2px; background: var(--tan);
+}
+.timeline-item { position: relative; margin-bottom: 1.5rem; }
+.timeline-dot {
+  position: absolute; left: -2rem; top: 4px;
+  width: 12px; height: 12px; border-radius: 50%;
+  background: var(--amber); border: 2px solid #fff;
+  box-shadow: 0 0 0 2px var(--amber);
+}
+.timeline-dot.dot-green { background: var(--sage); box-shadow: 0 0 0 2px var(--sage); }
+.timeline-dot.dot-red { background: var(--rust); box-shadow: 0 0 0 2px var(--rust); }
+.timeline-date { font-family: var(--font-mono); font-size: 0.72rem; color: var(--slate); margin-bottom: 3px; }
+.timeline-card {
+  background: var(--cream); border: 1px solid var(--tan);
+  border-radius: 8px; padding: 0.85rem 1rem;
+}
+.timeline-title { font-weight: 600; font-size: 0.88rem; margin-bottom: 4px; }
+.timeline-desc { font-size: 0.8rem; color: var(--slate); }
+
+/* ── COMPLAINT / COMMENT ── */
+.comment-item {
+  background: var(--cream); border-radius: 8px; padding: 0.9rem 1rem;
+  border: 1px solid var(--tan); margin-bottom: 0.75rem;
+}
+.comment-meta { font-size: 0.72rem; color: var(--slate); margin-bottom: 4px; display: flex; justify-content: space-between; }
+.comment-body { font-size: 0.875rem; }
+.complaint-item { border-left: 3px solid var(--rust); }
+
+/* ── DOCUMENT UPLOAD ── */
+.doc-upload-area {
+  border: 2px dashed var(--tan); border-radius: 10px; padding: 2rem;
+  text-align: center; cursor: pointer; transition: all 0.2s;
+  background: var(--cream);
+}
+.doc-upload-area:hover { border-color: var(--amber); background: rgba(200,132,26,0.05); }
+.doc-list { margin-top: 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
+.doc-item {
+  background: #fff; border: 1px solid var(--tan); border-radius: 8px;
+  padding: 0.6rem 0.9rem; display: flex; align-items: center; justify-content: space-between;
+  font-size: 0.85rem;
+}
+
+/* ── NOTIFICATION ── */
+#toast {
+  position: fixed; bottom: 2rem; right: 2rem; z-index: 9000;
+  background: var(--ink); color: #fff;
+  padding: 0.85rem 1.5rem; border-radius: 10px;
+  font-size: 0.875rem; font-weight: 500;
+  box-shadow: 0 8px 30px rgba(26,18,9,0.3);
+  transform: translateY(100px); opacity: 0;
+  transition: all 0.3s ease;
+  display: flex; align-items: center; gap: 0.5rem;
+  max-width: 360px;
+}
+#toast.show { transform: translateY(0); opacity: 1; }
+#toast.success { border-left: 4px solid var(--sage); }
+#toast.error { border-left: 4px solid var(--rust); }
+#toast.info { border-left: 4px solid var(--amber); }
+
+/* ── EMPTY STATE ── */
+.empty-state {
+  text-align: center; padding: 4rem 2rem;
+  color: var(--slate);
+}
+.empty-state .empty-icon { font-size: 3rem; margin-bottom: 1rem; }
+.empty-state h3 { font-family: var(--font-display); font-size: 1.4rem; color: var(--ink); margin-bottom: 0.5rem; }
+
+/* ── BILL SUMMARY ── */
+.bill-summary {
+  background: var(--ink); color: #fff; border-radius: 12px; padding: 1.5rem;
+  margin-top: 1rem;
+}
+.bill-row { display: flex; justify-content: space-between; align-items: center; padding: 0.4rem 0; font-size: 0.875rem; }
+.bill-row.total { border-top: 1px solid rgba(255,255,255,0.15); margin-top: 0.5rem; padding-top: 0.75rem; font-weight: 700; font-size: 1rem; }
+.bill-row .bill-label { color: rgba(255,255,255,0.7); }
+.bill-row .bill-amount { font-family: var(--font-mono); }
+.bill-row.total .bill-amount { color: var(--amber-light); font-size: 1.2rem; }
+
+/* ── DEMO NOTICE ── */
+.demo-notice {
+  background: rgba(200,132,26,0.1); border: 1px solid var(--amber);
+  border-radius: 10px; padding: 1rem 1.25rem; margin-bottom: 1.5rem;
+  font-size: 0.85rem; color: var(--ink);
+}
+.demo-notice strong { color: var(--amber); }
+
+/* ── RESPONSIVE ── */
+@media (max-width: 768px) {
+  main { padding: 1rem; }
+  .form-grid { grid-template-columns: 1fr; }
+  .form-grid.cols-3 { grid-template-columns: 1fr 1fr; }
+  .form-group.span-2, .form-group.span-3 { grid-column: span 1; }
+  header { padding: 0.75rem 1rem; }
+  nav button { padding: 0.4rem 0.7rem; font-size: 0.78rem; }
+}
+</style>
+</head>
+<body>
+
+<!-- ═══ LOCK SCREEN ═══ -->
+<div id="lock-screen">
+  <div class="lock-logo">Rent<span>Ledger</span></div>
+  <p>Owner Admin Portal — Secure Access</p>
+  <div style="display:flex; flex-direction:column; align-items:center; gap:0.75rem;">
+    <div class="lock-input-wrap">
+      <input type="password" id="admin-pass" placeholder="Enter password" maxlength="20">
+      <button onclick="tryLogin()">Unlock</button>
+    </div>
+    <div class="lock-err" id="lock-err"></div>
+  </div>
+  <p style="font-size:0.72rem; opacity:0.3;">Property Management System v2.0</p>
+</div>
+
+<!-- ═══ HEADER ═══ -->
+<header>
+  <div class="logo">Rent<span>Ledger</span></div>
+  <nav>
+    <button class="active" onclick="showPage('dashboard')">📊 Dashboard</button>
+    <button onclick="showPage('rooms')">🏠 Rooms</button>
+    <button onclick="showPage('tenants')">👤 Tenants</button>
+    <button onclick="showPage('readings')">⚡ Readings</button>
+    <button onclick="showPage('billing')">💰 Billing</button>
+    <button onclick="showPage('history')">📋 History</button>
+    <button onclick="showPage('complaints')">💬 Complaints</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ═══════════════════════════════════
+     PAGE: DASHBOARD
+════════════════════════════════════ -->
+<div class="page active" id="page-dashboard">
+  <div class="section-header">
+    <h1>Dashboard <small>Overview of your property</small></h1>
+    <button class="btn btn-primary" onclick="openModal('modal-add-room')">+ New Room</button>
+  </div>
+  <div class="demo-notice" id="firebase-notice">
+    <strong>⚠ Firebase not connected.</strong> You're viewing the demo. Add your Firebase config in the &lt;script&gt; tag to enable persistence. All data is stored in memory for now.
+  </div>
+  <div class="stats-row" id="stats-row">
+    <div class="stat-card"><div class="stat-icon">🏠</div><div class="stat-label">Total Rooms</div><div class="stat-value" id="stat-rooms">0</div><div class="stat-sub">Registered units</div></div>
+    <div class="stat-card"><div class="stat-icon">👥</div><div class="stat-label">Occupied</div><div class="stat-value" id="stat-occupied">0</div><div class="stat-sub">Active tenants</div></div>
+    <div class="stat-card"><div class="stat-icon">🔑</div><div class="stat-label">Vacant</div><div class="stat-value" id="stat-vacant">0</div><div class="stat-sub">Available units</div></div>
+    <div class="stat-card"><div class="stat-icon">💰</div><div class="stat-label">Rent Due</div><div class="stat-value" id="stat-due" style="color:var(--rust)">KSh 0</div><div class="stat-sub">Outstanding balance</div></div>
+    <div class="stat-card"><div class="stat-icon">✅</div><div class="stat-label">Collected</div><div class="stat-value" id="stat-collected" style="color:var(--sage)">KSh 0</div><div class="stat-sub">This month</div></div>
+  </div>
+  <div class="section-header" style="margin-top:1rem;">
+    <h1 style="font-size:1.4rem;">Recent Activity</h1>
+  </div>
+  <div id="recent-activity">
+    <div class="empty-state"><div class="empty-icon">📋</div><h3>No activity yet</h3><p>Add rooms and record readings to see activity here.</p></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════
+     PAGE: ROOMS
+════════════════════════════════════ -->
+<div class="page" id="page-rooms">
+  <div class="section-header">
+    <h1>Rooms <small>Manage all rental units</small></h1>
+    <div style="display:flex;gap:0.5rem;">
+      <input type="text" placeholder="🔍 Search rooms..." id="room-search" oninput="filterRooms()" style="width:200px;">
+      <select id="room-filter" onchange="filterRooms()">
+        <option value="">All Status</option>
+        <option value="occupied">Occupied</option>
+        <option value="vacant">Vacant</option>
+        <option value="maintenance">Maintenance</option>
+      </select>
+      <button class="btn btn-primary" onclick="openModal('modal-add-room')">+ Add Room</button>
+    </div>
+  </div>
+  <div class="rooms-grid" id="rooms-grid">
+    <div class="empty-state" style="grid-column:1/-1;">
+      <div class="empty-icon">🏠</div>
+      <h3>No rooms yet</h3>
+      <p>Click "Add Room" to create your first unit.</p>
+      <button class="btn btn-primary" style="margin-top:1rem;" onclick="openModal('modal-add-room')">+ Add First Room</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════
+     PAGE: TENANTS
+════════════════════════════════════ -->
+<div class="page" id="page-tenants">
+  <div class="section-header">
+    <h1>Tenants <small>All current & past occupants</small></h1>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Tenant</th><th>Room</th><th>Occupants</th><th>Gender</th>
+          <th>Phone / Email</th><th>ID No.</th><th>Move-In</th><th>Status</th><th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="tenants-table-body">
+        <tr><td colspan="9" style="text-align:center;padding:3rem;color:var(--slate);">No tenants recorded.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════
+     PAGE: READINGS
+════════════════════════════════════ -->
+<div class="page" id="page-readings">
+  <div class="section-header">
+    <h1>Utility Readings <small>Water & power meter records</small></h1>
+    <button class="btn btn-primary" onclick="openModal('modal-add-reading')">+ Post Reading</button>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th><th>Room</th><th>Type</th>
+          <th>Previous</th><th>Current</th><th>Units Used</th><th>Rate</th><th>Amount</th><th>Posted By</th>
+        </tr>
+      </thead>
+      <tbody id="readings-table-body">
+        <tr><td colspan="9" style="text-align:center;padding:3rem;color:var(--slate);">No readings posted.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════
+     PAGE: BILLING
+════════════════════════════════════ -->
+<div class="page" id="page-billing">
+  <div class="section-header">
+    <h1>Billing <small>Monthly invoices & payments</small></h1>
+    <button class="btn btn-primary" onclick="openModal('modal-generate-bill')">+ Generate Bill</button>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Month</th><th>Room</th><th>Tenant</th><th>Rent</th>
+          <th>Water</th><th>Power</th><th>Other</th><th>Total</th><th>Status</th><th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="billing-table-body">
+        <tr><td colspan="10" style="text-align:center;padding:3rem;color:var(--slate);">No bills generated.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════
+     PAGE: HISTORY
+════════════════════════════════════ -->
+<div class="page" id="page-history">
+  <div class="section-header">
+    <h1>Room History <small>Complete audit trail per unit</small></h1>
+    <select id="history-room-filter" onchange="loadRoomHistory()" style="width:200px;">
+      <option value="">— Select a Room —</option>
+    </select>
+  </div>
+  <div id="history-content">
+    <div class="empty-state"><div class="empty-icon">📖</div><h3>Select a room</h3><p>Choose a room above to view its complete history.</p></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════
+     PAGE: COMPLAINTS
+════════════════════════════════════ -->
+<div class="page" id="page-complaints">
+  <div class="section-header">
+    <h1>Comments & Complaints <small>Tenant communications log</small></h1>
+    <button class="btn btn-primary" onclick="openModal('modal-add-complaint')">+ Add Entry</button>
+  </div>
+  <div id="complaints-list">
+    <div class="empty-state"><div class="empty-icon">💬</div><h3>No entries yet</h3><p>Log tenant comments, complaints, or maintenance notes here.</p></div>
+  </div>
+</div>
+
+</main><!-- end main -->
+
+<!-- ══════════════════════════════════════════
+     MODAL: ADD / EDIT ROOM
+═══════════════════════════════════════════ -->
+<div class="modal-overlay" id="modal-add-room">
+  <div class="modal modal-wide">
+    <div class="modal-header">
+      <h2 id="room-modal-title">Add New Room</h2>
+      <button class="modal-close" onclick="closeModal('modal-add-room')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="edit-room-id">
+      <div class="form-section">
+        <div class="form-section-title"><span>🏠</span> Room Identity</div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Room Name / Number *</label>
+            <input type="text" id="r-name" placeholder="e.g. Room 1A or Bedsitter No.3">
+          </div>
+          <div class="form-group">
+            <label>Status</label>
+            <select id="r-status">
+              <option value="vacant">Vacant</option>
+              <option value="occupied">Occupied</option>
+              <option value="maintenance">Under Maintenance</option>
+            </select>
+          </div>
+          <div class="form-group span-2">
+            <label>Description</label>
+            <textarea id="r-desc" placeholder="e.g. Single bedsitter, ground floor, en-suite bathroom..."></textarea>
+          </div>
+          <div class="form-group">
+            <label>Monthly Rent (KSh)</label>
+            <input type="number" id="r-rent" placeholder="e.g. 8000" min="0">
+          </div>
+          <div class="form-group">
+            <label>Floor / Block</label>
+            <input type="text" id="r-floor" placeholder="e.g. Ground Floor, Block A">
+          </div>
+        </div>
+      </div>
+
+      <div class="form-section">
+        <div class="form-section-title"><span>⚡</span> Initial Meter Readings (Opening)</div>
+        <div class="form-grid cols-3">
+          <div class="form-group">
+            <label>Initial Power Reading (kWh)</label>
+            <div class="input-unit"><input type="number" id="r-power-init" placeholder="0.00" step="0.01"><span class="unit-label">kWh</span></div>
+          </div>
+          <div class="form-group">
+            <label>Power Rate (KSh/unit)</label>
+            <div class="input-unit"><input type="number" id="r-power-rate" placeholder="33" value="33" step="0.01"><span class="unit-label">KSh</span></div>
+          </div>
+          <div class="form-group">
+            <label>Initial Water Reading (m³)</label>
+            <div class="input-unit"><input type="number" id="r-water-init" placeholder="0.00" step="0.01"><span class="unit-label">m³</span></div>
+          </div>
+          <div class="form-group">
+            <label>Water Rate (KSh/unit)</label>
+            <div class="input-unit"><input type="number" id="r-water-rate" placeholder="150" value="150" step="0.01"><span class="unit-label">KSh</span></div>
+          </div>
+          <div class="form-group">
+            <label>Current Power Reading (kWh)</label>
+            <div class="input-unit"><input type="number" id="r-power-curr" placeholder="0.00" step="0.01"><span class="unit-label">kWh</span></div>
+          </div>
+          <div class="form-group">
+            <label>Current Water Reading (m³)</label>
+            <div class="input-unit"><input type="number" id="r-water-curr" placeholder="0.00" step="0.01"><span class="unit-label">m³</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-section">
+        <div class="form-section-title"><span>📝</span> Payment Notes</div>
+        <div class="form-grid cols-1">
+          <div class="form-group">
+            <label>Payment Description / Terms</label>
+            <textarea id="r-payment-desc" placeholder="e.g. Rent due 1st of every month. 10 days grace period. Late penalty KSh 200..."></textarea>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('modal-add-room')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveRoom()">💾 Save Room</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     MODAL: ROOM DETAIL / TENANT MANAGEMENT
+═══════════════════════════════════════════ -->
+<div class="modal-overlay" id="modal-room-detail">
+  <div class="modal modal-wide">
+    <div class="modal-header">
+      <h2 id="detail-room-name">Room Details</h2>
+      <button class="modal-close" onclick="closeModal('modal-room-detail')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab('room-detail','overview')">Overview</button>
+        <button class="tab-btn" onclick="switchTab('room-detail','tenant-tab')">Tenant</button>
+        <button class="tab-btn" onclick="switchTab('room-detail','readings-tab')">Readings</button>
+        <button class="tab-btn" onclick="switchTab('room-detail','billing-tab')">Billing</button>
+        <button class="tab-btn" onclick="switchTab('room-detail','history-tab')">History</button>
+        <button class="tab-btn" onclick="switchTab('room-detail','docs-tab')">Documents</button>
+      </div>
+
+      <!-- Overview Tab -->
+      <div class="tab-content active" id="tab-room-detail-overview">
+        <div id="room-detail-overview-content"></div>
+      </div>
+
+      <!-- Tenant Tab -->
+      <div class="tab-content" id="tab-room-detail-tenant-tab">
+        <div id="room-detail-tenant-content">
+          <div style="margin-bottom:1rem;display:flex;justify-content:flex-end;">
+            <button class="btn btn-primary btn-sm" onclick="openTenantForm()">+ Assign / Update Tenant</button>
+          </div>
+          <div id="tenant-form-wrap" style="display:none;">
+            <div class="form-section">
+              <div class="form-section-title"><span>👤</span> Tenant Information</div>
+              <div class="form-grid">
+                <div class="form-group">
+                  <label>Full Name *</label>
+                  <input type="text" id="t-name" placeholder="Tenant full name">
+                </div>
+                <div class="form-group">
+                  <label>ID / Passport Number</label>
+                  <input type="text" id="t-id" placeholder="National ID or Passport No.">
+                </div>
+                <div class="form-group">
+                  <label>Phone Number</label>
+                  <input type="tel" id="t-phone" placeholder="+254 7XX XXX XXX">
+                </div>
+                <div class="form-group">
+                  <label>Email Address</label>
+                  <input type="email" id="t-email" placeholder="tenant@email.com">
+                </div>
+                <div class="form-group">
+                  <label>No. of Occupants</label>
+                  <input type="number" id="t-count" placeholder="e.g. 2" min="1">
+                </div>
+                <div class="form-group">
+                  <label>Gender of Primary Tenant</label>
+                  <select id="t-gender">
+                    <option value="">— Select —</option>
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Other">Other / Mixed household</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>Move-In Date</label>
+                  <input type="date" id="t-movein">
+                </div>
+                <div class="form-group">
+                  <label>Move-Out Date (if applicable)</label>
+                  <input type="date" id="t-moveout">
+                </div>
+                <div class="form-group span-2">
+                  <label>Emergency Contact</label>
+                  <input type="text" id="t-emergency" placeholder="Name & phone of emergency contact">
+                </div>
+                <div class="form-group span-2">
+                  <label>Notes about Tenant</label>
+                  <textarea id="t-notes" placeholder="Any relevant notes..."></textarea>
+                </div>
+                <div class="form-group">
+                  <label>Opening Power Reading (kWh)</label>
+                  <div class="input-unit"><input type="number" id="t-power-open" placeholder="Reading at move-in" step="0.01"><span class="unit-label">kWh</span></div>
+                </div>
+                <div class="form-group">
+                  <label>Opening Water Reading (m³)</label>
+                  <div class="input-unit"><input type="number" id="t-water-open" placeholder="Reading at move-in" step="0.01"><span class="unit-label">m³</span></div>
+                </div>
+              </div>
+              <div style="display:flex;justify-content:flex-end;gap:0.5rem;margin-top:1rem;">
+                <button class="btn btn-secondary" onclick="closeTenantForm()">Cancel</button>
+                <button class="btn btn-primary" onclick="saveTenant()">💾 Save Tenant</button>
+              </div>
+            </div>
+          </div>
+          <div id="tenant-display-content"></div>
+        </div>
+      </div>
+
+      <!-- Readings Tab -->
+      <div class="tab-content" id="tab-room-detail-readings-tab">
+        <div style="margin-bottom:1rem;display:flex;justify-content:flex-end;">
+          <button class="btn btn-primary btn-sm" onclick="openReadingForRoom()">+ Post Reading</button>
+        </div>
+        <div id="room-readings-content"></div>
+      </div>
+
+      <!-- Billing Tab -->
+      <div class="tab-content" id="tab-room-detail-billing-tab">
+        <div style="margin-bottom:1rem;display:flex;justify-content:flex-end;">
+          <button class="btn btn-sage btn-sm" onclick="openBillForRoom()">+ Generate Bill</button>
+        </div>
+        <div id="room-billing-content"></div>
+      </div>
+
+      <!-- History Tab -->
+      <div class="tab-content" id="tab-room-detail-history-tab">
+        <div id="room-history-content"></div>
+      </div>
+
+      <!-- Documents Tab -->
+      <div class="tab-content" id="tab-room-detail-docs-tab">
+        <div id="room-docs-content">
+          <div class="form-section">
+            <div class="form-section-title"><span>📂</span> Upload Tenant Documents</div>
+            <p style="font-size:0.82rem;color:var(--slate);margin-bottom:1rem;">Upload ID copies, tenancy agreements, lease forms, etc.</p>
+            <div class="doc-upload-area" onclick="document.getElementById('doc-file-input').click()">
+              <div style="font-size:2rem;margin-bottom:0.5rem;">📎</div>
+              <p style="font-weight:600;">Click to upload document</p>
+              <p style="font-size:0.78rem;color:var(--slate);margin-top:4px;">PDF, JPG, PNG supported</p>
+              <input type="file" id="doc-file-input" style="display:none" accept=".pdf,.jpg,.jpeg,.png" onchange="uploadDoc(this)">
+            </div>
+            <div class="doc-list" id="doc-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-danger btn-sm" onclick="deleteRoom()">🗑 Delete Room</button>
+      <button class="btn btn-secondary" onclick="closeModal('modal-room-detail')">Close</button>
+      <button class="btn btn-primary" onclick="openEditRoom()">✏️ Edit Room</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     MODAL: ADD READING
+═══════════════════════════════════════════ -->
+<div class="modal-overlay" id="modal-add-reading">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Post Utility Reading</h2>
+      <button class="modal-close" onclick="closeModal('modal-add-reading')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Room *</label>
+          <select id="read-room">
+            <option value="">— Select Room —</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Utility Type *</label>
+          <select id="read-type">
+            <option value="power">⚡ Power / Electricity</option>
+            <option value="water">💧 Water</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Reading Date *</label>
+          <input type="date" id="read-date">
+        </div>
+        <div class="form-group">
+          <label>Previous Reading</label>
+          <div class="input-unit"><input type="number" id="read-prev" placeholder="Auto-filled" step="0.01"><span class="unit-label" id="read-prev-unit">kWh</span></div>
+        </div>
+        <div class="form-group">
+          <label>Current (New) Reading *</label>
+          <div class="input-unit"><input type="number" id="read-curr" placeholder="New meter value" step="0.01" oninput="calcReadingAmount()"><span class="unit-label" id="read-curr-unit">kWh</span></div>
+        </div>
+        <div class="form-group">
+          <label>Rate per Unit (KSh)</label>
+          <div class="input-unit"><input type="number" id="read-rate" placeholder="33" step="0.01" oninput="calcReadingAmount()"><span class="unit-label">KSh</span></div>
+        </div>
+        <div class="form-group span-2">
+          <label>Notes</label>
+          <textarea id="read-notes" placeholder="Any notes about this reading..."></textarea>
+        </div>
+      </div>
+      <div id="reading-calc" style="margin-top:0.5rem;display:none;">
+        <div class="bill-summary">
+          <div class="bill-row"><span class="bill-label">Units Used</span><span class="bill-amount" id="calc-units">—</span></div>
+          <div class="bill-row total"><span class="bill-label">Estimated Amount</span><span class="bill-amount" id="calc-amount">—</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('modal-add-reading')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveReading()">📥 Post Reading</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     MODAL: GENERATE BILL
+═══════════════════════════════════════════ -->
+<div class="modal-overlay" id="modal-generate-bill">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Generate Monthly Bill</h2>
+      <button class="modal-close" onclick="closeModal('modal-generate-bill')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Room *</label>
+          <select id="bill-room" onchange="loadBillDefaults()">
+            <option value="">— Select Room —</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Billing Month *</label>
+          <input type="month" id="bill-month">
+        </div>
+        <div class="form-group">
+          <label>Rent (KSh)</label>
+          <div class="input-unit"><input type="number" id="bill-rent" placeholder="Monthly rent" step="0.01" oninput="calcBill()"><span class="unit-label">KSh</span></div>
+        </div>
+        <div class="form-group">
+          <label>Rent Balance Carried Forward</label>
+          <div class="input-unit"><input type="number" id="bill-balance" placeholder="0.00" step="0.01" oninput="calcBill()"><span class="unit-label">KSh</span></div>
+        </div>
+        <div class="form-group">
+          <label>Power — Previous Reading (kWh)</label>
+          <div class="input-unit"><input type="number" id="bill-pow-prev" placeholder="0.00" step="0.01" oninput="calcBill()"><span class="unit-label">kWh</span></div>
+        </div>
+        <div class="form-group">
+          <label>Power — Current Reading (kWh)</label>
+          <div class="input-unit"><input type="number" id="bill-pow-curr" placeholder="0.00" step="0.01" oninput="calcBill()"><span class="unit-label">kWh</span></div>
+        </div>
+        <div class="form-group">
+          <label>Power Rate (KSh/kWh)</label>
+          <div class="input-unit"><input type="number" id="bill-pow-rate" placeholder="33" step="0.01" oninput="calcBill()"><span class="unit-label">KSh</span></div>
+        </div>
+        <div class="form-group">
+          <label>Water — Previous Reading (m³)</label>
+          <div class="input-unit"><input type="number" id="bill-wat-prev" placeholder="0.00" step="0.01" oninput="calcBill()"><span class="unit-label">m³</span></div>
+        </div>
+        <div class="form-group">
+          <label>Water — Current Reading (m³)</label>
+          <div class="input-unit"><input type="number" id="bill-wat-curr" placeholder="0.00" step="0.01" oninput="calcBill()"><span class="unit-label">m³</span></div>
+        </div>
+        <div class="form-group">
+          <label>Water Rate (KSh/m³)</label>
+          <div class="input-unit"><input type="number" id="bill-wat-rate" placeholder="150" step="0.01" oninput="calcBill()"><span class="unit-label">KSh</span></div>
+        </div>
+        <div class="form-group">
+          <label>Other Charges (KSh)</label>
+          <div class="input-unit"><input type="number" id="bill-other" placeholder="0.00" step="0.01" oninput="calcBill()"><span class="unit-label">KSh</span></div>
+        </div>
+        <div class="form-group">
+          <label>Other Charges Description</label>
+          <input type="text" id="bill-other-desc" placeholder="e.g. Garbage, security...">
+        </div>
+        <div class="form-group">
+          <label>Amount Paid (KSh)</label>
+          <div class="input-unit"><input type="number" id="bill-paid" placeholder="0.00" step="0.01" oninput="calcBill()"><span class="unit-label">KSh</span></div>
+        </div>
+        <div class="form-group">
+          <label>Payment Status</label>
+          <select id="bill-status">
+            <option value="pending">Pending</option>
+            <option value="partial">Partial Payment</option>
+            <option value="paid">Fully Paid</option>
+          </select>
+        </div>
+        <div class="form-group span-2">
+          <label>Notes</label>
+          <textarea id="bill-notes" placeholder="Any billing notes..."></textarea>
+        </div>
+      </div>
+      <div id="bill-summary-display" style="margin-top:0.75rem;display:none;">
+        <div class="bill-summary">
+          <div class="bill-row"><span class="bill-label">Rent</span><span class="bill-amount" id="bs-rent">KSh 0</span></div>
+          <div class="bill-row"><span class="bill-label">Balance B/F</span><span class="bill-amount" id="bs-balance">KSh 0</span></div>
+          <div class="bill-row"><span class="bill-label">Power (<span id="bs-pow-units">0</span> kWh)</span><span class="bill-amount" id="bs-power">KSh 0</span></div>
+          <div class="bill-row"><span class="bill-label">Water (<span id="bs-wat-units">0</span> m³)</span><span class="bill-amount" id="bs-water">KSh 0</span></div>
+          <div class="bill-row"><span class="bill-label">Other</span><span class="bill-amount" id="bs-other">KSh 0</span></div>
+          <div class="bill-row"><span class="bill-label" style="color:var(--sage-light)">Amount Paid</span><span class="bill-amount" style="color:var(--sage-light)" id="bs-paid">— KSh 0</span></div>
+          <div class="bill-row total"><span class="bill-label">Total Due</span><span class="bill-amount" id="bs-total">KSh 0</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('modal-generate-bill')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveBill()">💾 Save Bill</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     MODAL: ADD COMPLAINT / COMMENT
+═══════════════════════════════════════════ -->
+<div class="modal-overlay" id="modal-add-complaint">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Log Comment / Complaint</h2>
+      <button class="modal-close" onclick="closeModal('modal-add-complaint')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Room</label>
+          <select id="comp-room">
+            <option value="">— General / All Rooms —</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Type</label>
+          <select id="comp-type">
+            <option value="comment">💬 Comment</option>
+            <option value="complaint">⚠️ Complaint</option>
+            <option value="maintenance">🔧 Maintenance Request</option>
+            <option value="note">📝 Owner Note</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Date</label>
+          <input type="date" id="comp-date">
+        </div>
+        <div class="form-group">
+          <label>Priority</label>
+          <select id="comp-priority">
+            <option value="normal">Normal</option>
+            <option value="urgent">Urgent</option>
+            <option value="resolved">Resolved</option>
+          </select>
+        </div>
+        <div class="form-group span-2">
+          <label>Subject</label>
+          <input type="text" id="comp-subject" placeholder="Brief subject / title">
+        </div>
+        <div class="form-group span-2">
+          <label>Details</label>
+          <textarea id="comp-body" rows="4" placeholder="Full description of the comment or complaint..."></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('modal-add-complaint')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveComplaint()">💾 Save Entry</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     MODAL: MARK BILL PAID
+═══════════════════════════════════════════ -->
+<div class="modal-overlay" id="modal-bill-payment">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Record Payment</h2>
+      <button class="modal-close" onclick="closeModal('modal-bill-payment')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="pay-bill-id">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Amount Received (KSh)</label>
+          <input type="number" id="pay-amount" placeholder="0.00">
+        </div>
+        <div class="form-group">
+          <label>Payment Date</label>
+          <input type="date" id="pay-date">
+        </div>
+        <div class="form-group">
+          <label>Payment Method</label>
+          <select id="pay-method">
+            <option value="cash">Cash</option>
+            <option value="mpesa">M-Pesa</option>
+            <option value="bank">Bank Transfer</option>
+            <option value="cheque">Cheque</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Reference / Transaction ID</label>
+          <input type="text" id="pay-ref" placeholder="e.g. M-Pesa code">
+        </div>
+        <div class="form-group span-2">
+          <label>Notes</label>
+          <textarea id="pay-notes" placeholder="Any notes about this payment..."></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('modal-bill-payment')">Cancel</button>
+      <button class="btn btn-sage" onclick="savePayment()">✅ Confirm Payment</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<script>
+/* ══════════════════════════════════════════
+   ⚙️  APP CONFIG — Edit rates here
+═══════════════════════════════════════════ */
+const APP_CONFIG = {
+  DEFAULT_WATER_RATE: 150,   // KSh per m³
+  DEFAULT_POWER_RATE: 33,    // KSh per kWh
+  CURRENCY: 'KSh',
+};
+
+/* ══════════════════════════════════════════
+   APP STATE (in-memory, syncs with Firebase)
+═══════════════════════════════════════════ */
+let state = {
+  rooms: {},       // roomId -> roomObj
+  readings: [],    // array of reading objects
+  bills: [],       // array of bill objects
+  complaints: [],  // array of complaint/comment objects
+  currentRoomId: null,
+  firebaseReady: false,
+};
+
+/* ══ FIREBASE HELPERS ══ */
+window.addEventListener('firebase-ready', async () => {
+  state.firebaseReady = true;
+  document.getElementById('firebase-notice').innerHTML = '✅ <strong>Firebase connected.</strong> Data is being synced with the cloud.';
+  document.getElementById('firebase-notice').style.background = 'rgba(74,122,90,0.1)';
+  document.getElementById('firebase-notice').style.borderColor = 'var(--sage)';
+  await loadFromFirebase();
+  setupListeners();
+});
+
+async function loadFromFirebase() {
+  if (!state.firebaseReady) return;
+  const { collection, getDocs, query, orderBy } = window._firebase;
+  const db = window._db;
+  try {
+    // Load rooms
+    const roomSnap = await getDocs(collection(db, 'rooms'));
+    roomSnap.forEach(d => { state.rooms[d.id] = { id: d.id, ...d.data() }; });
+    // Load readings
+    const readSnap = await getDocs(query(collection(db, 'readings'), orderBy('date','desc')));
+    state.readings = readSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    // Load bills
+    const billSnap = await getDocs(query(collection(db, 'bills'), orderBy('month','desc')));
+    state.bills = billSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    // Load complaints
+    const compSnap = await getDocs(query(collection(db, 'complaints'), orderBy('date','desc')));
+    state.complaints = compSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    renderAll();
+    toast('Data loaded from Firebase','success');
+  } catch(e) { console.error('Firebase load error:', e); }
+}
+
+function setupListeners() {
+  const { collection, query, orderBy, onSnapshot } = window._firebase;
+  const db = window._db;
+  onSnapshot(collection(db,'rooms'), snap => {
+    state.rooms = {};
+    snap.forEach(d => { state.rooms[d.id] = { id: d.id, ...d.data() }; });
+    renderAll();
+  });
+}
+
+async function fbSet(col, id, data) {
+  if (!state.firebaseReady) return id;
+  const { doc, setDoc } = window._firebase;
+  await setDoc(window._firebase.doc(window._db, col, id), data);
+  return id;
+}
+async function fbAdd(col, data) {
+  if (!state.firebaseReady) return genId();
+  const { addDoc, collection } = window._firebase;
+  const ref = await addDoc(collection(window._db, col), data);
+  return ref.id;
+}
+async function fbUpdate(col, id, data) {
+  if (!state.firebaseReady) return;
+  const { doc, updateDoc } = window._firebase;
+  await updateDoc(window._firebase.doc(window._db, col, id), data);
+}
+async function fbDelete(col, id) {
+  if (!state.firebaseReady) return;
+  const { doc, deleteDoc } = window._firebase;
+  await deleteDoc(window._firebase.doc(window._db, col, id));
+}
+
+function genId() { return 'id_' + Date.now() + '_' + Math.random().toString(36).slice(2,7); }
+
+/* ══ LOCK SCREEN ══ */
+function tryLogin() {
+  const pass = document.getElementById('admin-pass').value;
+  if (pass === 'RENT') {
+    document.getElementById('lock-screen').style.display = 'none';
+    renderAll();
+  } else {
+    document.getElementById('lock-err').textContent = 'Incorrect password. Please try again.';
+    document.getElementById('admin-pass').value = '';
+  }
+}
+document.getElementById('admin-pass').addEventListener('keydown', e => { if (e.key === 'Enter') tryLogin(); });
+
+/* ══ NAVIGATION ══ */
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  const buttons = document.querySelectorAll('nav button');
+  buttons.forEach(b => { if (b.textContent.toLowerCase().includes(name.replace('-','').toLowerCase())) b.classList.add('active'); });
+  if (name === 'rooms') renderRooms();
+  if (name === 'tenants') renderTenantsTable();
+  if (name === 'readings') renderReadingsTable();
+  if (name === 'billing') renderBillingTable();
+  if (name === 'complaints') renderComplaints();
+  if (name === 'history') populateHistoryFilter();
+  populateRoomSelects();
+}
+
+/* ══ MODALS ══ */
+function openModal(id) {
+  document.getElementById(id).classList.add('open');
+  if (id === 'modal-add-reading') {
+    document.getElementById('read-date').value = today();
+    populateRoomSelects();
+  }
+  if (id === 'modal-generate-bill') {
+    const d = new Date();
+    document.getElementById('bill-month').value = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    populateRoomSelects();
+    calcBill();
+  }
+  if (id === 'modal-add-complaint') {
+    document.getElementById('comp-date').value = today();
+    populateRoomSelects();
+  }
+  if (id === 'modal-bill-payment') {
+    document.getElementById('pay-date').value = today();
+  }
+}
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+document.querySelectorAll('.modal-overlay').forEach(o => {
+  o.addEventListener('click', e => { if (e.target === o) o.classList.remove('open'); });
+});
+
+/* ══ TABS ══ */
+function switchTab(group, tab) {
+  const modal = document.getElementById(`modal-${group}`);
+  modal.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  modal.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById(`tab-${group}-${tab}`).classList.add('active');
+}
+
+/* ══ TOAST ══ */
+function toast(msg, type = 'info') {
+  const t = document.getElementById('toast');
+  const icons = { success: '✅', error: '❌', info: '💡' };
+  t.innerHTML = `${icons[type] || '💡'} ${msg}`;
+  t.className = `show ${type}`;
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.className = '', 3000);
+}
+
+/* ══ UTILS ══ */
+function today() { return new Date().toISOString().split('T')[0]; }
+function fmt(n) { return 'KSh ' + Number(n||0).toLocaleString('en-KE', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+function fmtNum(n) { return Number(n||0).toLocaleString('en-KE', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+function fmtDate(d) { if (!d) return '—'; return new Date(d).toLocaleDateString('en-KE', {year:'numeric',month:'short',day:'numeric'}); }
+function initial(name) { return (name||'?').split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase(); }
+function roomLabel(id) { const r = state.rooms[id]; return r ? r.name : id; }
+
+function populateRoomSelects() {
+  const selects = ['read-room','bill-room','comp-room','history-room-filter'];
+  const roomIds = Object.keys(state.rooms);
+  selects.forEach(sid => {
+    const sel = document.getElementById(sid);
+    if (!sel) return;
+    const first = sel.options[0].value === '' ? sel.options[0].outerHTML : '';
+    sel.innerHTML = first;
+    roomIds.forEach(id => {
+      const r = state.rooms[id];
+      const opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = r.name + (r.currentTenant ? ` (${r.currentTenant.name})` : ' — Vacant');
+      sel.appendChild(opt);
+    });
+  });
+}
+
+/* ══ RENDER ALL ══ */
+function renderAll() {
+  renderDashboard();
+  renderRooms();
+  renderTenantsTable();
+  renderReadingsTable();
+  renderBillingTable();
+  renderComplaints();
+  populateRoomSelects();
+  populateHistoryFilter();
+}
+
+/* ══════════════════════════════════
+   DASHBOARD
+══════════════════════════════════ */
+function renderDashboard() {
+  const rooms = Object.values(state.rooms);
+  const occupied = rooms.filter(r => r.status === 'occupied').length;
+  const vacant = rooms.filter(r => r.status === 'vacant').length;
+
+  let totalDue = 0, totalCollected = 0;
+  const thisMonth = new Date().toISOString().slice(0,7);
+  state.bills.forEach(b => {
+    if (b.month === thisMonth) {
+      totalDue += Number(b.total||0);
+      totalCollected += Number(b.amountPaid||0);
+    }
+  });
+
+  document.getElementById('stat-rooms').textContent = rooms.length;
+  document.getElementById('stat-occupied').textContent = occupied;
+  document.getElementById('stat-vacant').textContent = vacant;
+  document.getElementById('stat-due').textContent = fmt(totalDue - totalCollected);
+  document.getElementById('stat-collected').textContent = fmt(totalCollected);
+
+  // Recent activity
+  const activityDiv = document.getElementById('recent-activity');
+  const allActivity = [
+    ...state.readings.slice(0,5).map(r => ({
+      type: 'reading', date: r.date,
+      title: `${r.type === 'power' ? '⚡' : '💧'} ${r.type === 'power' ? 'Power' : 'Water'} reading posted — ${roomLabel(r.roomId)}`,
+      sub: `${fmtNum(r.prev)} → ${fmtNum(r.curr)} (${fmtNum(Number(r.curr)-Number(r.prev))} units)`,
+      color: r.type === 'power' ? 'dot-green' : ''
+    })),
+    ...state.bills.slice(0,5).map(b => ({
+      type: 'bill', date: b.month + '-01',
+      title: `💰 Bill generated — ${roomLabel(b.roomId)} for ${b.month}`,
+      sub: `Total: ${fmt(b.total)} | Status: ${b.status}`,
+      color: b.status === 'paid' ? 'dot-green' : 'dot-red'
+    })),
+    ...state.complaints.slice(0,3).map(c => ({
+      type: 'complaint', date: c.date,
+      title: `${c.type === 'complaint' ? '⚠️' : '💬'} ${c.subject || 'Entry logged'}`,
+      sub: c.roomId ? `Room: ${roomLabel(c.roomId)}` : 'General',
+      color: c.type === 'complaint' ? 'dot-red' : ''
+    }))
+  ].sort((a,b) => (b.date||'').localeCompare(a.date||'')).slice(0,10);
+
+  if (!allActivity.length) {
+    activityDiv.innerHTML = '<div class="empty-state"><div class="empty-icon">📋</div><h3>No activity yet</h3></div>';
+  } else {
+    activityDiv.innerHTML = `<div class="timeline">${allActivity.map(a => `
+      <div class="timeline-item">
+        <div class="timeline-dot ${a.color}"></div>
+        <div class="timeline-date">${fmtDate(a.date)}</div>
+        <div class="timeline-card">
+          <div class="timeline-title">${a.title}</div>
+          <div class="timeline-desc">${a.sub}</div>
+        </div>
+      </div>`).join('')}</div>`;
+  }
+}
+
+/* ══════════════════════════════════
+   ROOMS
+══════════════════════════════════ */
+function renderRooms(filterText = '', filterStatus = '') {
+  const grid = document.getElementById('rooms-grid');
+  let rooms = Object.values(state.rooms);
+  if (filterText) rooms = rooms.filter(r => r.name.toLowerCase().includes(filterText.toLowerCase()));
+  if (filterStatus) rooms = rooms.filter(r => r.status === filterStatus);
+
+  if (!rooms.length) {
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">
+      <div class="empty-icon">🏠</div><h3>No rooms found</h3>
+      <button class="btn btn-primary" style="margin-top:1rem;" onclick="openModal('modal-add-room')">+ Add Room</button></div>`;
+    return;
+  }
+
+  grid.innerHTML = rooms.map(r => {
+    const t = r.currentTenant;
+    const lastBill = state.bills.filter(b => b.roomId === r.id).sort((a,b) => b.month.localeCompare(a.month))[0];
+    const balanceOwed = lastBill ? (Number(lastBill.total||0) - Number(lastBill.amountPaid||0)) : 0;
+    return `<div class="room-card" onclick="openRoomDetail('${r.id}')">
+      <div class="room-card-header">
+        <div class="room-number">#${r.id.slice(-4).toUpperCase()}</div>
+        <div class="room-name">${r.name}</div>
+        <span class="room-status status-${r.status}">${r.status}</span>
+      </div>
+      <div class="room-card-body">
+        <div class="room-metrics">
+          <div class="metric">
+            <div class="metric-label">Rent</div>
+            <div class="metric-value">${fmtNum(r.rent||0)}</div>
+            <div class="metric-unit">KSh/mo</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Power</div>
+            <div class="metric-value">${fmtNum(r.powerCurrent||r.powerInitial||0)}</div>
+            <div class="metric-unit">kWh</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Water</div>
+            <div class="metric-value">${fmtNum(r.waterCurrent||r.waterInitial||0)}</div>
+            <div class="metric-unit">m³</div>
+          </div>
+        </div>
+        ${t ? `<div class="tenant-info">
+          <div class="tenant-avatar">${initial(t.name)}</div>
+          <div><div class="tenant-name">${t.name}</div>
+          <div class="tenant-meta">${t.gender||''} · ${t.count||1} occupant${Number(t.count)>1?'s':''} · ${fmtDate(t.movein)}</div></div>
+        </div>` : `<div class="tenant-info"><div class="tenant-avatar" style="background:var(--tan);color:var(--slate)">—</div><div><div class="tenant-name" style="color:var(--slate)">No tenant</div><div class="tenant-meta">Unit is ${r.status}</div></div></div>`}
+      </div>
+      <div class="room-card-footer">
+        <span style="font-size:0.75rem;color:var(--slate);">${r.floor || ''}</span>
+        <span class="balance-badge ${balanceOwed > 0 ? 'balance-due' : 'balance-paid'}">
+          ${balanceOwed > 0 ? `Balance: ${fmt(balanceOwed)}` : lastBill ? '✓ Cleared' : 'No bills yet'}
+        </span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function filterRooms() {
+  const text = document.getElementById('room-search').value;
+  const status = document.getElementById('room-filter').value;
+  renderRooms(text, status);
+}
+
+/* ══ ADD / SAVE ROOM ══ */
+function openModal_AddRoom_reset() {
+  document.getElementById('edit-room-id').value = '';
+  document.getElementById('room-modal-title').textContent = 'Add New Room';
+  ['r-name','r-desc','r-rent','r-floor','r-payment-desc'].forEach(id => document.getElementById(id).value = '');
+  ['r-power-init','r-power-rate','r-water-init','r-water-rate','r-power-curr','r-water-curr'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('r-status').value = 'vacant';
+}
+
+document.querySelector('[onclick="openModal(\'modal-add-room\')"]') && (function() {
+  const btns = document.querySelectorAll('[onclick="openModal(\'modal-add-room\')"]');
+  btns.forEach(b => b.addEventListener('click', openModal_AddRoom_reset));
+})();
+
+// Intercept add room button clicks globally
+document.addEventListener('click', e => {
+  if (e.target.getAttribute('onclick') === "openModal('modal-add-room')") {
+    openModal_AddRoom_reset();
+  }
+});
+
+async function saveRoom() {
+  const name = document.getElementById('r-name').value.trim();
+  if (!name) { toast('Room name is required', 'error'); return; }
+
+  const id = document.getElementById('edit-room-id').value || genId();
+  const existing = state.rooms[id] || {};
+
+  const roomData = {
+    name, id,
+    status: document.getElementById('r-status').value,
+    description: document.getElementById('r-desc').value,
+    rent: Number(document.getElementById('r-rent').value) || 0,
+    floor: document.getElementById('r-floor').value,
+    paymentDesc: document.getElementById('r-payment-desc').value,
+    powerInitial: Number(document.getElementById('r-power-init').value) || 0,
+    powerRate: Number(document.getElementById('r-power-rate').value) || 0,
+    powerCurrent: Number(document.getElementById('r-power-curr').value) || existing.powerCurrent || 0,
+    waterInitial: Number(document.getElementById('r-water-init').value) || 0,
+    waterRate: Number(document.getElementById('r-water-rate').value) || 0,
+    waterCurrent: Number(document.getElementById('r-water-curr').value) || existing.waterCurrent || 0,
+    currentTenant: existing.currentTenant || null,
+    documents: existing.documents || [],
+    createdAt: existing.createdAt || today(),
+    updatedAt: today(),
+  };
+
+  state.rooms[id] = roomData;
+
+  // Log history
+  addHistory(id, 'room', document.getElementById('edit-room-id').value ? 'Room Updated' : 'Room Created',
+    `Room "${name}" ${document.getElementById('edit-room-id').value ? 'updated' : 'created'}. Rent: ${fmt(roomData.rent)}`);
+
+  await fbSet('rooms', id, roomData);
+  closeModal('modal-add-room');
+  renderAll();
+  toast(`Room "${name}" saved!`, 'success');
+}
+
+/* ══ ROOM DETAIL ══ */
+function openRoomDetail(roomId) {
+  state.currentRoomId = roomId;
+  const r = state.rooms[roomId];
+  document.getElementById('detail-room-name').textContent = r.name;
+
+  // Reset tabs
+  document.querySelectorAll('#modal-room-detail .tab-btn').forEach((b,i) => b.classList.toggle('active', i===0));
+  document.querySelectorAll('#modal-room-detail .tab-content').forEach((t,i) => t.classList.toggle('active', i===0));
+
+  renderRoomDetailOverview(r);
+  renderRoomTenant(r);
+  renderRoomReadings(roomId);
+  renderRoomBilling(roomId);
+  renderRoomHistory(roomId);
+  renderRoomDocs(r);
+
+  openModal('modal-room-detail');
+}
+
+function renderRoomDetailOverview(r) {
+  document.getElementById('room-detail-overview-content').innerHTML = `
+    <div class="form-grid cols-3" style="margin-bottom:1.25rem;">
+      <div class="stat-card"><div class="stat-label">Status</div><div style="margin-top:4px;"><span class="badge badge-${r.status==='occupied'?'green':r.status==='vacant'?'amber':'red'}">${r.status}</span></div></div>
+      <div class="stat-card"><div class="stat-label">Monthly Rent</div><div class="stat-value" style="font-size:1.4rem;">${fmt(r.rent)}</div></div>
+      <div class="stat-card"><div class="stat-label">Floor / Block</div><div class="stat-value" style="font-size:1rem;">${r.floor||'—'}</div></div>
+    </div>
+    <div class="form-section">
+      <div class="form-section-title"><span>📝</span> Description</div>
+      <p style="font-size:0.9rem;color:var(--slate);">${r.description||'No description provided.'}</p>
+    </div>
+    <div class="form-section" style="margin-top:0.75rem;">
+      <div class="form-section-title"><span>💳</span> Payment Terms</div>
+      <p style="font-size:0.9rem;color:var(--slate);">${r.paymentDesc||'No payment description provided.'}</p>
+    </div>
+    <div class="form-grid cols-3" style="margin-top:0.75rem;">
+      <div class="stat-card">
+        <div class="stat-label">⚡ Power Rate</div>
+        <div class="stat-value" style="font-size:1.2rem;">${fmt(r.powerRate)}<span style="font-size:0.7rem;color:var(--slate)">/kWh</span></div>
+        <div class="stat-sub">Initial: ${fmtNum(r.powerInitial)} kWh | Current: ${fmtNum(r.powerCurrent)} kWh</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">💧 Water Rate</div>
+        <div class="stat-value" style="font-size:1.2rem;">${fmt(r.waterRate)}<span style="font-size:0.7rem;color:var(--slate)">/m³</span></div>
+        <div class="stat-sub">Initial: ${fmtNum(r.waterInitial)} m³ | Current: ${fmtNum(r.waterCurrent)} m³</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">📅 Created</div>
+        <div class="stat-value" style="font-size:1rem;">${fmtDate(r.createdAt)}</div>
+        <div class="stat-sub">Updated: ${fmtDate(r.updatedAt)}</div>
+      </div>
+    </div>`;
+}
+
+function renderRoomTenant(r) {
+  const t = r.currentTenant;
+  const div = document.getElementById('tenant-display-content');
+  if (!t) {
+    div.innerHTML = '<div class="empty-state"><div class="empty-icon">👤</div><h3>No tenant assigned</h3><p>Click "Assign / Update Tenant" to add tenant details.</p></div>';
+    return;
+  }
+  div.innerHTML = `
+    <div class="card">
+      <div class="card-header">
+        <div style="display:flex;align-items:center;gap:1rem;">
+          <div class="tenant-avatar" style="width:48px;height:48px;font-size:1.3rem;">${initial(t.name)}</div>
+          <div><h3>${t.name}</h3><span class="badge badge-blue">${t.gender||'—'} · ${t.count||1} occupant${Number(t.count)>1?'s':''}</span></div>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="vacateTenant('${r.id}')">Move Out</button>
+      </div>
+      <div class="card-body">
+        <div class="form-grid cols-3">
+          <div><div style="font-size:0.72rem;color:var(--slate);text-transform:uppercase;font-weight:600;">ID Number</div><div style="font-family:var(--font-mono);font-size:0.9rem;margin-top:4px;">${t.idNo||'—'}</div></div>
+          <div><div style="font-size:0.72rem;color:var(--slate);text-transform:uppercase;font-weight:600;">Phone</div><div style="font-size:0.9rem;margin-top:4px;">${t.phone||'—'}</div></div>
+          <div><div style="font-size:0.72rem;color:var(--slate);text-transform:uppercase;font-weight:600;">Email</div><div style="font-size:0.9rem;margin-top:4px;">${t.email||'—'}</div></div>
+          <div><div style="font-size:0.72rem;color:var(--slate);text-transform:uppercase;font-weight:600;">Move-In Date</div><div style="font-size:0.9rem;margin-top:4px;">${fmtDate(t.movein)}</div></div>
+          <div><div style="font-size:0.72rem;color:var(--slate);text-transform:uppercase;font-weight:600;">Emergency Contact</div><div style="font-size:0.9rem;margin-top:4px;">${t.emergency||'—'}</div></div>
+          <div><div style="font-size:0.72rem;color:var(--slate);text-transform:uppercase;font-weight:600;">Opening Power</div><div style="font-family:var(--font-mono);font-size:0.9rem;margin-top:4px;">${fmtNum(t.powerOpen)} kWh</div></div>
+          <div><div style="font-size:0.72rem;color:var(--slate);text-transform:uppercase;font-weight:600;">Opening Water</div><div style="font-family:var(--font-mono);font-size:0.9rem;margin-top:4px;">${fmtNum(t.waterOpen)} m³</div></div>
+        </div>
+        ${t.notes ? `<div style="margin-top:1rem;padding:0.75rem;background:var(--cream);border-radius:8px;font-size:0.85rem;color:var(--slate);">${t.notes}</div>` : ''}
+      </div>
+    </div>`;
+}
+
+function openTenantForm() {
+  const r = state.rooms[state.currentRoomId];
+  const t = r?.currentTenant;
+  document.getElementById('tenant-form-wrap').style.display = 'block';
+  if (t) {
+    document.getElementById('t-name').value = t.name || '';
+    document.getElementById('t-id').value = t.idNo || '';
+    document.getElementById('t-phone').value = t.phone || '';
+    document.getElementById('t-email').value = t.email || '';
+    document.getElementById('t-count').value = t.count || '';
+    document.getElementById('t-gender').value = t.gender || '';
+    document.getElementById('t-movein').value = t.movein || '';
+    document.getElementById('t-moveout').value = t.moveout || '';
+    document.getElementById('t-emergency').value = t.emergency || '';
+    document.getElementById('t-notes').value = t.notes || '';
+    document.getElementById('t-power-open').value = t.powerOpen || '';
+    document.getElementById('t-water-open').value = t.waterOpen || '';
+  } else {
+    ['t-name','t-id','t-phone','t-email','t-count','t-emergency','t-notes'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('t-gender').value = '';
+    document.getElementById('t-movein').value = today();
+    document.getElementById('t-moveout').value = '';
+    document.getElementById('t-power-open').value = state.rooms[state.currentRoomId]?.powerCurrent || '';
+    document.getElementById('t-water-open').value = state.rooms[state.currentRoomId]?.waterCurrent || '';
+  }
+}
+function closeTenantForm() { document.getElementById('tenant-form-wrap').style.display = 'none'; }
+
+async function saveTenant() {
+  const name = document.getElementById('t-name').value.trim();
+  if (!name) { toast('Tenant name is required', 'error'); return; }
+  const roomId = state.currentRoomId;
+
+  const tenant = {
+    name, idNo: document.getElementById('t-id').value,
+    phone: document.getElementById('t-phone').value,
+    email: document.getElementById('t-email').value,
+    count: document.getElementById('t-count').value || 1,
+    gender: document.getElementById('t-gender').value,
+    movein: document.getElementById('t-movein').value,
+    moveout: document.getElementById('t-moveout').value,
+    emergency: document.getElementById('t-emergency').value,
+    notes: document.getElementById('t-notes').value,
+    powerOpen: Number(document.getElementById('t-power-open').value) || 0,
+    waterOpen: Number(document.getElementById('t-water-open').value) || 0,
+  };
+
+  const wasOccupied = state.rooms[roomId].status === 'occupied';
+  state.rooms[roomId].currentTenant = tenant;
+  state.rooms[roomId].status = 'occupied';
+
+  await fbSet('rooms', roomId, state.rooms[roomId]);
+
+  addHistory(roomId, 'tenant', wasOccupied ? 'Tenant Updated' : 'New Tenant Moved In',
+    `${name} | ID: ${tenant.idNo||'—'} | Opening Power: ${fmtNum(tenant.powerOpen)} kWh | Opening Water: ${fmtNum(tenant.waterOpen)} m³`);
+
+  closeTenantForm();
+  renderRoomTenant(state.rooms[roomId]);
+  renderAll();
+  toast(`Tenant "${name}" saved!`, 'success');
+}
+
+async function vacateTenant(roomId) {
+  if (!confirm('Mark this tenant as moved out? The history will be preserved.')) return;
+  const r = state.rooms[roomId];
+  const t = r.currentTenant;
+  if (!t) return;
+
+  addHistory(roomId, 'tenant', 'Tenant Vacated', `${t.name} moved out. Final readings logged.`);
+
+  // Archive tenant
+  if (!r.tenantHistory) r.tenantHistory = [];
+  r.tenantHistory.push({ ...t, vacatedAt: today() });
+  r.currentTenant = null;
+  r.status = 'vacant';
+
+  await fbSet('rooms', roomId, r);
+  renderAll();
+  renderRoomTenant(r);
+  toast('Tenant marked as moved out.', 'info');
+}
+
+function openEditRoom() {
+  const r = state.rooms[state.currentRoomId];
+  document.getElementById('edit-room-id').value = r.id;
+  document.getElementById('room-modal-title').textContent = `Edit — ${r.name}`;
+  document.getElementById('r-name').value = r.name;
+  document.getElementById('r-status').value = r.status;
+  document.getElementById('r-desc').value = r.description || '';
+  document.getElementById('r-rent').value = r.rent || '';
+  document.getElementById('r-floor').value = r.floor || '';
+  document.getElementById('r-payment-desc').value = r.paymentDesc || '';
+  document.getElementById('r-power-init').value = r.powerInitial || '';
+  document.getElementById('r-power-rate').value = r.powerRate || '';
+  document.getElementById('r-water-init').value = r.waterInitial || '';
+  document.getElementById('r-water-rate').value = r.waterRate || '';
+  document.getElementById('r-power-curr').value = r.powerCurrent || '';
+  document.getElementById('r-water-curr').value = r.waterCurrent || '';
+  closeModal('modal-room-detail');
+  openModal('modal-add-room');
+}
+
+async function deleteRoom() {
+  const r = state.rooms[state.currentRoomId];
+  if (!confirm(`Are you sure you want to delete "${r.name}"? This cannot be undone.`)) return;
+  delete state.rooms[state.currentRoomId];
+  await fbDelete('rooms', state.currentRoomId);
+  closeModal('modal-room-detail');
+  renderAll();
+  toast('Room deleted.', 'error');
+}
+
+/* ══════════════════════════════════
+   READINGS
+══════════════════════════════════ */
+document.getElementById('read-type').addEventListener('change', function() {
+  const isP = this.value === 'power';
+  document.getElementById('read-prev-unit').textContent = isP ? 'kWh' : 'm³';
+  document.getElementById('read-curr-unit').textContent = isP ? 'kWh' : 'm³';
+});
+
+document.getElementById('read-room').addEventListener('change', function() {
+  const r = state.rooms[this.value];
+  if (!r) return;
+  const type = document.getElementById('read-type').value;
+  document.getElementById('read-prev').value = type === 'power' ? r.powerCurrent || r.powerInitial || 0 : r.waterCurrent || r.waterInitial || 0;
+  document.getElementById('read-rate').value = type === 'power' ? r.powerRate || '' : r.waterRate || '';
+  calcReadingAmount();
+});
+
+function calcReadingAmount() {
+  const prev = Number(document.getElementById('read-prev').value) || 0;
+  const curr = Number(document.getElementById('read-curr').value) || 0;
+  const rate = Number(document.getElementById('read-rate').value) || 0;
+  const units = curr - prev;
+  const amt = units * rate;
+  const div = document.getElementById('reading-calc');
+  if (curr) {
+    div.style.display = 'block';
+    document.getElementById('calc-units').textContent = fmtNum(units) + (document.getElementById('read-type').value === 'power' ? ' kWh' : ' m³');
+    document.getElementById('calc-amount').textContent = fmt(amt);
+  }
+}
+
+function openReadingForRoom() {
+  openModal('modal-add-reading');
+  document.getElementById('read-room').value = state.currentRoomId;
+  document.getElementById('read-room').dispatchEvent(new Event('change'));
+}
+
+async function saveReading() {
+  const roomId = document.getElementById('read-room').value;
+  const type = document.getElementById('read-type').value;
+  const date = document.getElementById('read-date').value;
+  const curr = Number(document.getElementById('read-curr').value);
+  if (!roomId || !date || !curr) { toast('Room, date, and current reading are required.','error'); return; }
+
+  const prev = Number(document.getElementById('read-prev').value) || 0;
+  const rate = Number(document.getElementById('read-rate').value) || 0;
+  const units = curr - prev;
+  const amount = units * rate;
+
+  const reading = {
+    roomId, type, date,
+    prev, curr, units, rate, amount,
+    notes: document.getElementById('read-notes').value,
+    postedAt: today(),
+  };
+
+  const id = await fbAdd('readings', reading);
+  reading.id = id;
+  state.readings.unshift(reading);
+
+  // Update room's current reading
+  if (type === 'power') state.rooms[roomId].powerCurrent = curr;
+  else state.rooms[roomId].waterCurrent = curr;
+  await fbSet('rooms', roomId, state.rooms[roomId]);
+
+  addHistory(roomId, 'reading', `${type === 'power' ? '⚡ Power' : '💧 Water'} Reading Posted`,
+    `Previous: ${fmtNum(prev)} → Current: ${fmtNum(curr)} | Used: ${fmtNum(units)} units | ${fmt(amount)}`);
+
+  closeModal('modal-add-reading');
+  renderAll();
+  toast('Reading posted successfully!', 'success');
+}
+
+function renderReadingsTable() {
+  const tbody = document.getElementById('readings-table-body');
+  if (!state.readings.length) {
+    tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:3rem;color:var(--slate);">No readings posted.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = state.readings.map(r => `
+    <tr>
+      <td>${fmtDate(r.date)}</td>
+      <td><strong>${roomLabel(r.roomId)}</strong></td>
+      <td><span class="badge badge-${r.type==='power'?'amber':'blue'}">${r.type==='power'?'⚡ Power':'💧 Water'}</span></td>
+      <td class="td-mono">${fmtNum(r.prev)}</td>
+      <td class="td-mono">${fmtNum(r.curr)}</td>
+      <td class="td-mono">${fmtNum(r.units)}</td>
+      <td class="td-mono">${fmt(r.rate)}</td>
+      <td class="td-mono"><strong>${fmt(r.amount)}</strong></td>
+      <td style="font-size:0.78rem;color:var(--slate);">${r.postedAt||'—'}</td>
+    </tr>`).join('');
+}
+
+function renderRoomReadings(roomId) {
+  const readings = state.readings.filter(r => r.roomId === roomId);
+  const div = document.getElementById('room-readings-content');
+  if (!readings.length) {
+    div.innerHTML = '<div class="empty-state"><div class="empty-icon">⚡</div><h3>No readings yet</h3></div>';
+    return;
+  }
+  div.innerHTML = `<div class="table-wrap"><table>
+    <thead><tr><th>Date</th><th>Type</th><th>Previous</th><th>Current</th><th>Used</th><th>Rate</th><th>Amount</th></tr></thead>
+    <tbody>${readings.map(r => `<tr>
+      <td>${fmtDate(r.date)}</td>
+      <td><span class="badge badge-${r.type==='power'?'amber':'blue'}">${r.type==='power'?'⚡ Power':'💧 Water'}</span></td>
+      <td class="td-mono">${fmtNum(r.prev)}</td>
+      <td class="td-mono">${fmtNum(r.curr)}</td>
+      <td class="td-mono">${fmtNum(r.units)}</td>
+      <td class="td-mono">${fmt(r.rate)}</td>
+      <td class="td-mono"><strong>${fmt(r.amount)}</strong></td>
+    </tr>`).join('')}</tbody>
+  </table></div>`;
+}
+
+/* ══════════════════════════════════
+   BILLING
+══════════════════════════════════ */
+function loadBillDefaults() {
+  const r = state.rooms[document.getElementById('bill-room').value];
+  if (!r) return;
+  document.getElementById('bill-rent').value = r.rent || '';
+  document.getElementById('bill-pow-prev').value = r.powerCurrent || r.powerInitial || '';
+  document.getElementById('bill-pow-rate').value = r.powerRate || '';
+  document.getElementById('bill-wat-prev').value = r.waterCurrent || r.waterInitial || '';
+  document.getElementById('bill-wat-rate').value = r.waterRate || '';
+  calcBill();
+}
+
+function calcBill() {
+  const rent = Number(document.getElementById('bill-rent').value) || 0;
+  const balance = Number(document.getElementById('bill-balance').value) || 0;
+  const powPrev = Number(document.getElementById('bill-pow-prev').value) || 0;
+  const powCurr = Number(document.getElementById('bill-pow-curr').value) || 0;
+  const powRate = Number(document.getElementById('bill-pow-rate').value) || 0;
+  const watPrev = Number(document.getElementById('bill-wat-prev').value) || 0;
+  const watCurr = Number(document.getElementById('bill-wat-curr').value) || 0;
+  const watRate = Number(document.getElementById('bill-wat-rate').value) || 0;
+  const other = Number(document.getElementById('bill-other').value) || 0;
+  const paid = Number(document.getElementById('bill-paid').value) || 0;
+
+  const powUnits = powCurr - powPrev;
+  const watUnits = watCurr - watPrev;
+  const powAmt = powUnits * powRate;
+  const watAmt = watUnits * watRate;
+  const total = rent + balance + powAmt + watAmt + other - paid;
+
+  const div = document.getElementById('bill-summary-display');
+  if (rent || powCurr || watCurr) {
+    div.style.display = 'block';
+    document.getElementById('bs-rent').textContent = fmt(rent);
+    document.getElementById('bs-balance').textContent = fmt(balance);
+    document.getElementById('bs-pow-units').textContent = fmtNum(powUnits);
+    document.getElementById('bs-power').textContent = fmt(powAmt);
+    document.getElementById('bs-wat-units').textContent = fmtNum(watUnits);
+    document.getElementById('bs-water').textContent = fmt(watAmt);
+    document.getElementById('bs-other').textContent = fmt(other);
+    document.getElementById('bs-paid').textContent = '− ' + fmt(paid);
+    document.getElementById('bs-total').textContent = fmt(total);
+  }
+}
+
+function openBillForRoom() {
+  document.getElementById('bill-room').value = state.currentRoomId;
+  loadBillDefaults();
+  openModal('modal-generate-bill');
+}
+
+async function saveBill() {
+  const roomId = document.getElementById('bill-room').value;
+  const month = document.getElementById('bill-month').value;
+  if (!roomId || !month) { toast('Room and billing month required.','error'); return; }
+
+  const powPrev = Number(document.getElementById('bill-pow-prev').value) || 0;
+  const powCurr = Number(document.getElementById('bill-pow-curr').value) || 0;
+  const powRate = Number(document.getElementById('bill-pow-rate').value) || 0;
+  const watPrev = Number(document.getElementById('bill-wat-prev').value) || 0;
+  const watCurr = Number(document.getElementById('bill-wat-curr').value) || 0;
+  const watRate = Number(document.getElementById('bill-wat-rate').value) || 0;
+  const rent = Number(document.getElementById('bill-rent').value) || 0;
+  const balance = Number(document.getElementById('bill-balance').value) || 0;
+  const other = Number(document.getElementById('bill-other').value) || 0;
+  const paid = Number(document.getElementById('bill-paid').value) || 0;
+
+  const powUnits = powCurr - powPrev;
+  const watUnits = watCurr - watPrev;
+  const powAmt = powUnits * powRate;
+  const watAmt = watUnits * watRate;
+  const total = rent + balance + powAmt + watAmt + other;
+  const remaining = total - paid;
+
+  const bill = {
+    roomId, month,
+    rent, balance,
+    powPrev, powCurr, powUnits, powRate, powAmt,
+    watPrev, watCurr, watUnits, watRate, watAmt,
+    other, otherDesc: document.getElementById('bill-other-desc').value,
+    amountPaid: paid,
+    total, remaining,
+    status: document.getElementById('bill-status').value,
+    notes: document.getElementById('bill-notes').value,
+    generatedAt: today(),
+    payments: paid > 0 ? [{ amount: paid, date: today(), method: 'initial', ref: '' }] : [],
+  };
+
+  const id = await fbAdd('bills', bill);
+  bill.id = id;
+  state.bills.unshift(bill);
+
+  // Update room's meter readings
+  if (powCurr) state.rooms[roomId].powerCurrent = powCurr;
+  if (watCurr) state.rooms[roomId].waterCurrent = watCurr;
+  await fbSet('rooms', roomId, state.rooms[roomId]);
+
+  addHistory(roomId, 'bill', `💰 Bill for ${month}`,
+    `Rent: ${fmt(rent)} | Power: ${fmt(powAmt)} (${fmtNum(powUnits)} kWh) | Water: ${fmt(watAmt)} (${fmtNum(watUnits)} m³) | Total: ${fmt(total)}`);
+
+  closeModal('modal-generate-bill');
+  renderAll();
+  toast('Bill generated!', 'success');
+}
+
+function renderBillingTable() {
+  const tbody = document.getElementById('billing-table-body');
+  if (!state.bills.length) {
+    tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:3rem;color:var(--slate);">No bills generated.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = state.bills.map(b => `
+    <tr>
+      <td><strong>${b.month}</strong></td>
+      <td>${roomLabel(b.roomId)}</td>
+      <td style="font-size:0.82rem;">${state.rooms[b.roomId]?.currentTenant?.name || '—'}</td>
+      <td class="td-mono">${fmt(b.rent)}</td>
+      <td class="td-mono">${fmt(b.watAmt)}<br><span style="font-size:0.68rem;color:var(--slate);">${fmtNum(b.watUnits)} m³</span></td>
+      <td class="td-mono">${fmt(b.powAmt)}<br><span style="font-size:0.68rem;color:var(--slate);">${fmtNum(b.powUnits)} kWh</span></td>
+      <td class="td-mono">${fmt(b.other||0)}</td>
+      <td class="td-mono"><strong>${fmt(b.total)}</strong><br><span style="font-size:0.68rem;color:${b.remaining>0?'var(--rust)':'var(--sage)'};">${b.remaining>0?'Bal: '+fmt(b.remaining):'Cleared'}</span></td>
+      <td><span class="badge badge-${b.status==='paid'?'green':b.status==='partial'?'amber':'red'}">${b.status}</span></td>
+      <td>
+        <button class="btn btn-sage btn-sm" onclick="openPaymentModal('${b.id}')">💳 Pay</button>
+      </td>
+    </tr>`).join('');
+}
+
+function renderRoomBilling(roomId) {
+  const bills = state.bills.filter(b => b.roomId === roomId).sort((a,b) => b.month.localeCompare(a.month));
+  const div = document.getElementById('room-billing-content');
+  if (!bills.length) {
+    div.innerHTML = '<div class="empty-state"><div class="empty-icon">💰</div><h3>No bills yet</h3></div>';
+    return;
+  }
+  div.innerHTML = bills.map(b => `
+    <div class="card" style="margin-bottom:1rem;">
+      <div class="card-header">
+        <h3>${b.month}</h3>
+        <div style="display:flex;align-items:center;gap:0.5rem;">
+          <span class="badge badge-${b.status==='paid'?'green':b.status==='partial'?'amber':'red'}">${b.status}</span>
+          <button class="btn btn-sage btn-sm" onclick="openPaymentModal('${b.id}')">💳 Record Payment</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="bill-summary" style="background:var(--ink);">
+          <div class="bill-row"><span class="bill-label">Rent</span><span class="bill-amount">${fmt(b.rent)}</span></div>
+          <div class="bill-row"><span class="bill-label">Balance B/F</span><span class="bill-amount">${fmt(b.balance||0)}</span></div>
+          <div class="bill-row"><span class="bill-label">Power (${fmtNum(b.powPrev)} → ${fmtNum(b.powCurr)} = ${fmtNum(b.powUnits)} kWh)</span><span class="bill-amount">${fmt(b.powAmt)}</span></div>
+          <div class="bill-row"><span class="bill-label">Water (${fmtNum(b.watPrev)} → ${fmtNum(b.watCurr)} = ${fmtNum(b.watUnits)} m³)</span><span class="bill-amount">${fmt(b.watAmt)}</span></div>
+          ${b.other ? `<div class="bill-row"><span class="bill-label">${b.otherDesc||'Other'}</span><span class="bill-amount">${fmt(b.other)}</span></div>` : ''}
+          <div class="bill-row"><span class="bill-label" style="color:var(--sage-light)">Amount Paid</span><span class="bill-amount" style="color:var(--sage-light)">− ${fmt(b.amountPaid||0)}</span></div>
+          <div class="bill-row total"><span class="bill-label">Balance Remaining</span><span class="bill-amount">${fmt(b.remaining||0)}</span></div>
+        </div>
+        ${b.payments?.length ? `<div style="margin-top:0.75rem;font-size:0.8rem;color:var(--slate);">
+          <strong>Payment History:</strong>
+          ${b.payments.map(p => `<div style="margin-top:4px;">${fmtDate(p.date)} — ${fmt(p.amount)} via ${p.method}${p.ref?' ('+p.ref+')':''}</div>`).join('')}
+        </div>` : ''}
+      </div>
+    </div>`).join('');
+}
+
+function openPaymentModal(billId) {
+  document.getElementById('pay-bill-id').value = billId;
+  openModal('modal-bill-payment');
+}
+
+async function savePayment() {
+  const billId = document.getElementById('pay-bill-id').value;
+  const amount = Number(document.getElementById('pay-amount').value);
+  if (!amount) { toast('Please enter amount paid.','error'); return; }
+
+  const bill = state.bills.find(b => b.id === billId);
+  if (!bill) return;
+
+  const payment = {
+    amount, date: document.getElementById('pay-date').value,
+    method: document.getElementById('pay-method').value,
+    ref: document.getElementById('pay-ref').value,
+    notes: document.getElementById('pay-notes').value,
+  };
+
+  if (!bill.payments) bill.payments = [];
+  bill.payments.push(payment);
+  bill.amountPaid = (Number(bill.amountPaid) || 0) + amount;
+  bill.remaining = bill.total - bill.amountPaid;
+  bill.status = bill.remaining <= 0 ? 'paid' : 'partial';
+
+  await fbUpdate('bills', billId, { payments: bill.payments, amountPaid: bill.amountPaid, remaining: bill.remaining, status: bill.status });
+
+  addHistory(bill.roomId, 'payment', '✅ Payment Received',
+    `${fmt(amount)} received via ${payment.method}${payment.ref?' ('+payment.ref+')':''}. Balance: ${fmt(bill.remaining)}`);
+
+  closeModal('modal-bill-payment');
+  renderAll();
+  if (state.currentRoomId === bill.roomId) renderRoomBilling(bill.roomId);
+  toast(`Payment of ${fmt(amount)} recorded!`, 'success');
+}
+
+/* ══════════════════════════════════
+   TENANTS TABLE
+══════════════════════════════════ */
+function renderTenantsTable() {
+  const tbody = document.getElementById('tenants-table-body');
+  const tenantRows = [];
+  Object.values(state.rooms).forEach(r => {
+    if (r.currentTenant) {
+      tenantRows.push({ ...r.currentTenant, roomId: r.id, roomName: r.name, status: 'active' });
+    }
+    (r.tenantHistory || []).forEach(t => {
+      tenantRows.push({ ...t, roomId: r.id, roomName: r.name, status: 'former' });
+    });
+  });
+
+  if (!tenantRows.length) {
+    tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:3rem;color:var(--slate);">No tenants recorded.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = tenantRows.map(t => `
+    <tr>
+      <td><div style="display:flex;align-items:center;gap:0.5rem;">
+        <div class="tenant-avatar" style="width:30px;height:30px;font-size:0.8rem;">${initial(t.name)}</div>
+        <div><strong>${t.name}</strong></div>
+      </div></td>
+      <td>${t.roomName}</td>
+      <td>${t.count||1}</td>
+      <td>${t.gender||'—'}</td>
+      <td style="font-size:0.82rem;">${t.phone||'—'}<br>${t.email||''}</td>
+      <td class="td-mono">${t.idNo||'—'}</td>
+      <td>${fmtDate(t.movein)}</td>
+      <td><span class="badge badge-${t.status==='active'?'green':'gray'}">${t.status}</span></td>
+      <td><button class="btn btn-secondary btn-sm" onclick="openRoomDetail('${t.roomId}')">View</button></td>
+    </tr>`).join('');
+}
+
+/* ══════════════════════════════════
+   HISTORY
+══════════════════════════════════ */
+function addHistory(roomId, type, title, description) {
+  if (!state.rooms[roomId]) return;
+  if (!state.rooms[roomId].history) state.rooms[roomId].history = [];
+  state.rooms[roomId].history.unshift({ type, title, description, date: today(), ts: Date.now() });
+  // Keep last 200 entries
+  if (state.rooms[roomId].history.length > 200) state.rooms[roomId].history.pop();
+}
+
+function renderRoomHistory(roomId) {
+  const r = state.rooms[roomId];
+  const history = r?.history || [];
+  const div = document.getElementById('room-history-content');
+  if (!history.length) {
+    div.innerHTML = '<div class="empty-state"><div class="empty-icon">📖</div><h3>No history yet</h3></div>';
+    return;
+  }
+  const colorMap = { reading: '', payment: 'dot-green', tenant: 'dot-green', bill: '', complaint: 'dot-red', room: '', default: '' };
+  div.innerHTML = `<div class="timeline">${history.map(h => `
+    <div class="timeline-item">
+      <div class="timeline-dot ${colorMap[h.type]||''}"></div>
+      <div class="timeline-date">${fmtDate(h.date)}</div>
+      <div class="timeline-card">
+        <div class="timeline-title">${h.title}</div>
+        <div class="timeline-desc">${h.description}</div>
+      </div>
+    </div>`).join('')}</div>`;
+}
+
+function populateHistoryFilter() {
+  const sel = document.getElementById('history-room-filter');
+  const curr = sel.value;
+  sel.innerHTML = '<option value="">— Select a Room —</option>';
+  Object.values(state.rooms).forEach(r => {
+    const opt = document.createElement('option');
+    opt.value = r.id; opt.textContent = r.name;
+    sel.appendChild(opt);
+  });
+  if (curr) sel.value = curr;
+}
+
+function loadRoomHistory() {
+  const roomId = document.getElementById('history-room-filter').value;
+  const div = document.getElementById('history-content');
+  if (!roomId) {
+    div.innerHTML = '<div class="empty-state"><div class="empty-icon">📖</div><h3>Select a room</h3></div>';
+    return;
+  }
+  const r = state.rooms[roomId];
+  const history = r?.history || [];
+  if (!history.length) {
+    div.innerHTML = `<div class="empty-state"><div class="empty-icon">📖</div><h3>No history for ${r?.name}</h3></div>`;
+    return;
+  }
+  const colorMap = { payment: 'dot-green', tenant: 'dot-green', complaint: 'dot-red' };
+  div.innerHTML = `<h3 style="font-family:var(--font-display);font-size:1.4rem;margin-bottom:1.5rem;">${r.name} — History</h3>
+    <div class="timeline">${history.map(h => `
+      <div class="timeline-item">
+        <div class="timeline-dot ${colorMap[h.type]||''}"></div>
+        <div class="timeline-date">${fmtDate(h.date)}</div>
+        <div class="timeline-card">
+          <div class="timeline-title">${h.title}</div>
+          <div class="timeline-desc">${h.description}</div>
+        </div>
+      </div>`).join('')}</div>`;
+}
+
+/* ══════════════════════════════════
+   COMPLAINTS
+══════════════════════════════════ */
+async function saveComplaint() {
+  const subject = document.getElementById('comp-subject').value.trim();
+  const body = document.getElementById('comp-body').value.trim();
+  if (!body) { toast('Please fill in the details.','error'); return; }
+
+  const complaint = {
+    roomId: document.getElementById('comp-room').value,
+    type: document.getElementById('comp-type').value,
+    priority: document.getElementById('comp-priority').value,
+    date: document.getElementById('comp-date').value,
+    subject: subject || '(No subject)',
+    body,
+    loggedAt: today(),
+  };
+
+  const id = await fbAdd('complaints', complaint);
+  complaint.id = id;
+  state.complaints.unshift(complaint);
+
+  if (complaint.roomId) {
+    addHistory(complaint.roomId, 'complaint', `${complaint.type === 'complaint' ? '⚠️' : '💬'} ${complaint.subject}`, complaint.body);
+    await fbSet('rooms', complaint.roomId, state.rooms[complaint.roomId]);
+  }
+
+  closeModal('modal-add-complaint');
+  renderComplaints();
+  toast('Entry saved!', 'success');
+}
+
+function renderComplaints() {
+  const div = document.getElementById('complaints-list');
+  if (!state.complaints.length) {
+    div.innerHTML = '<div class="empty-state"><div class="empty-icon">💬</div><h3>No entries yet</h3></div>';
+    return;
+  }
+  const typeIcons = { comment: '💬', complaint: '⚠️', maintenance: '🔧', note: '📝' };
+  div.innerHTML = state.complaints.map(c => `
+    <div class="comment-item ${c.type === 'complaint' ? 'complaint-item' : ''}">
+      <div class="comment-meta">
+        <span>${typeIcons[c.type]||'💬'} <strong>${c.subject}</strong>
+          ${c.roomId ? ` — ${roomLabel(c.roomId)}` : ''}
+          <span class="badge badge-${c.priority==='urgent'?'red':c.priority==='resolved'?'green':'gray'}" style="margin-left:4px;">${c.priority}</span>
+        </span>
+        <span>${fmtDate(c.date)}</span>
+      </div>
+      <div class="comment-body">${c.body}</div>
+    </div>`).join('');
+}
+
+/* ══════════════════════════════════
+   DOCUMENTS
+══════════════════════════════════ */
+function renderRoomDocs(r) {
+  const docs = r.documents || [];
+  const list = document.getElementById('doc-list');
+  list.innerHTML = docs.length ? docs.map(d => `
+    <div class="doc-item">
+      <span>📄 ${d.name}</span>
+      <div style="display:flex;gap:0.5rem;align-items:center;">
+        <span style="font-size:0.72rem;color:var(--slate);">${d.date}</span>
+        ${d.url ? `<a href="${d.url}" target="_blank" class="btn btn-secondary btn-sm">View</a>` : ''}
+      </div>
+    </div>`).join('') : '<p style="font-size:0.82rem;color:var(--slate);margin-top:0.5rem;">No documents uploaded yet.</p>';
+}
+
+async function uploadDoc(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const roomId = state.currentRoomId;
+  const r = state.rooms[roomId];
+
+  toast('Uploading document...', 'info');
+
+  let url = '';
+  if (state.firebaseReady) {
+    try {
+      const { ref, uploadBytes, getDownloadURL } = window._firebase;
+      const storageRef = ref(window._storage, `rooms/${roomId}/docs/${Date.now()}_${file.name}`);
+      const snap = await uploadBytes(storageRef, file);
+      url = await getDownloadURL(snap.ref);
+    } catch(e) { console.error('Upload error:', e); }
+  }
+
+  const doc = { name: file.name, date: today(), url, size: file.size };
+  if (!r.documents) r.documents = [];
+  r.documents.push(doc);
+  await fbSet('rooms', roomId, r);
+
+  addHistory(roomId, 'doc', '📎 Document Uploaded', `"${file.name}" uploaded.`);
+  renderRoomDocs(r);
+  toast(`"${file.name}" uploaded!`, 'success');
+  input.value = '';
+}
+
+/* Initial render (for demo without Firebase) */
+window.addEventListener('load', () => {
+  // Pre-populate demo data if no Firebase
+  setTimeout(() => {
+    if (!state.firebaseReady && Object.keys(state.rooms).length === 0) {
+      loadDemoData();
+    }
+  }, 1500);
+});
+
+function loadDemoData() {
+  const id1 = genId(), id2 = genId(), id3 = genId();
+  state.rooms = {
+    [id1]: {
+      id: id1, name: 'Room 1A', status: 'occupied', description: 'Bedsitter, ground floor, en-suite',
+      rent: 8000, floor: 'Ground Floor', paymentDesc: 'Rent due 1st. 10 days grace.',
+      powerInitial: 120.00, powerRate: 20, powerCurrent: 145.50,
+      waterInitial: 55.00, waterRate: 60, waterCurrent: 63.20,
+      currentTenant: { name: 'Jane Muthoni', idNo: '32145876', phone: '+254 712 345 678', email: 'jane@email.com', count: 1, gender: 'Female', movein: '2024-01-01', powerOpen: 120.00, waterOpen: 55.00 },
+      history: [
+        { type: 'tenant', title: 'New Tenant Moved In', description: 'Jane Muthoni — Opening Power: 120.00 kWh | Water: 55.00 m³', date: '2024-01-01', ts: 1704067200000 }
+      ], documents: [], createdAt: '2023-12-01', updatedAt: today(),
+    },
+    [id2]: {
+      id: id2, name: 'Room 2B', status: 'occupied', description: 'One bedroom, first floor',
+      rent: 12000, floor: 'First Floor', paymentDesc: 'Rent due 1st.',
+      powerInitial: 200.00, powerRate: 20, powerCurrent: 248.70,
+      waterInitial: 80.00, waterRate: 60, waterCurrent: 92.40,
+      currentTenant: { name: 'Peter Kamau', idNo: '29876543', phone: '+254 722 987 654', email: 'peter@email.com', count: 2, gender: 'Male', movein: '2023-06-01', powerOpen: 200.00, waterOpen: 80.00 },
+      history: [], documents: [], createdAt: '2023-05-01', updatedAt: today(),
+    },
+    [id3]: {
+      id: id3, name: 'Room 3C', status: 'vacant', description: 'Studio apartment, second floor',
+      rent: 10000, floor: 'Second Floor', paymentDesc: 'Rent due 1st.',
+      powerInitial: 0, powerRate: 20, powerCurrent: 0,
+      waterInitial: 0, waterRate: 60, waterCurrent: 0,
+      currentTenant: null, history: [], documents: [], createdAt: today(), updatedAt: today(),
+    }
+  };
+  state.readings = [
+    { id: genId(), roomId: id1, type: 'power', date: today(), prev: 120.00, curr: 145.50, units: 25.50, rate: 20, amount: 510, postedAt: today() },
+    { id: genId(), roomId: id1, type: 'water', date: today(), prev: 55.00, curr: 63.20, units: 8.20, rate: 60, amount: 492, postedAt: today() },
+  ];
+  state.bills = [
+    { id: genId(), roomId: id1, month: new Date().toISOString().slice(0,7), rent: 8000, balance: 0, powPrev: 120, powCurr: 145.5, powUnits: 25.5, powRate: 20, powAmt: 510, watPrev: 55, watCurr: 63.2, watUnits: 8.2, watRate: 60, watAmt: 492, other: 0, amountPaid: 0, total: 9002, remaining: 9002, status: 'pending', generatedAt: today(), payments: [] },
+  ];
+  renderAll();
+}
+</script>
+</body>
+</html>
